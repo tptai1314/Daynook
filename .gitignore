@@ -1,0 +1,40 @@
+# Environment files (NEVER commit real secrets)
+.env
+.env.*
+!.env.example
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*.tmp
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+
+# Rust / Cargo (services/api)
+services/api/target/
+target/
+**/*.rs.bk
+*.pdb
+*.profraw
+
+# Node / Next.js / pnpm (apps/web)
+node_modules/
+apps/web/node_modules/
+apps/web/.next/
+apps/web/next-env.d.ts
+apps/web/out/
+apps/web/dist/
+apps/web/build/
+apps/web/coverage/
+apps/web/.turbo/
+*.tsbuildinfo
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*

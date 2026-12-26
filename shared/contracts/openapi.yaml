@@ -1,0 +1,2455 @@
+openapi: 3.1.0
+info:
+  title: Daynook Productivity API
+  version: 1.0.0
+  description: >
+    REST API contract for Daynook All-in-One Personal Productivity Web App / PWA.
+    Canonical repo path: shared/contracts/openapi.yaml.
+    Uses JWT authentication stored in HttpOnly cookies.
+
+servers:
+  - url: http://localhost:8080/api/v1
+    description: Local Rust API server
+
+security:
+  - cookieAuth: []
+
+tags:
+  - name: Auth
+  - name: Preferences
+  - name: Tasks
+  - name: Goals
+  - name: Habits
+  - name: Planning
+  - name: Focus
+  - name: Analytics
+  - name: Sync
+  - name: Audio
+  - name: Support
+
+paths:
+  /health:
+    get:
+      summary: Health check
+      security: []
+      responses:
+        "200":
+          description: Service healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    example: ok
+
+  # ───────────────────────────── AUTH ─────────────────────────────
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Register with Email & Password, seed zero-setup workspace, and set HttpOnly JWT cookies
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+      responses:
+        "201":
+          description: Registered and authenticated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfile"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "409":
+          $ref: "#/components/responses/ConflictError"
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Login with Email & Password and set HttpOnly JWT cookies
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Authenticated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfile"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Rotate refresh cookie and issue new access JWT cookie
+      security: []
+      responses:
+        "204":
+          description: Session refreshed
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Revoke refresh token and clear HttpOnly cookies
+      responses:
+        "204":
+          description: Logged out
+
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: Get authenticated user profile
+      responses:
+        "200":
+          description: Current user profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfile"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+
+  /auth/change-password:
+    post:
+      tags: [Auth]
+      summary: Change password for current user and revoke other sessions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangePasswordRequest"
+      responses:
+        "204":
+          description: Password changed
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+
+  /auth/forgot-password:
+    post:
+      tags: [Auth]
+      summary: Request time-limited password reset email (always returns generic 202 to avoid email enumeration)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email:
+                  type: string
+                  format: email
+      responses:
+        "202":
+          description: Reset link dispatched if account exists
+
+  /auth/reset-password:
+    post:
+      tags: [Auth]
+      summary: Complete password reset using time-limited token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, new_password]
+              properties:
+                token:
+                  type: string
+                  minLength: 16
+                new_password:
+                  type: string
+                  minLength: 8
+                  maxLength: 128
+      responses:
+        "204":
+          description: Password reset successful
+        "400":
+          $ref: "#/components/responses/ValidationError"
+
+  # ───────────────────────── PREFERENCES ──────────────────────────
+  /preferences:
+    get:
+      tags: [Preferences]
+      summary: Get user theme, palette, block order, and alarm settings
+      responses:
+        "200":
+          description: User preferences
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserPreferences"
+    patch:
+      tags: [Preferences]
+      summary: Update aesthetic mode, color palette, light/pure-dark mode, block order, or Pomodoro volume
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdatePreferencesRequest"
+      responses:
+        "200":
+          description: Updated preferences
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserPreferences"
+
+  # ──────────────────────── MOD-01: TODAY ─────────────────────────
+  /today:
+    get:
+      tags: [Tasks]
+      summary: Get Today view (smart-sorted tasks, Up Next task, subtasks, daily note, backlog count)
+      parameters:
+        - name: date
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: Today view payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TodayViewResponse"
+
+  /tasks:
+    post:
+      tags: [Tasks]
+      summary: Create a task (optionally with recurrence rule and initial subtasks <= 100)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTaskRequest"
+      responses:
+        "201":
+          description: Task created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Task"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+
+  /tasks/{taskId}:
+    patch:
+      tags: [Tasks]
+      summary: Update task fields (title, date, time, priority, completion with 2-way goal step sync, reminder)
+      parameters:
+        - $ref: "#/components/parameters/TaskId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateTaskRequest"
+      responses:
+        "200":
+          description: Updated task
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Task"
+    delete:
+      tags: [Tasks]
+      summary: Soft-delete task (reversible via Undo restore endpoint)
+      parameters:
+        - $ref: "#/components/parameters/TaskId"
+      responses:
+        "204":
+          description: Task deleted
+
+  /tasks/{taskId}/restore:
+    post:
+      tags: [Tasks]
+      summary: Restore a recently deleted task (supports Undo toast)
+      parameters:
+        - $ref: "#/components/parameters/TaskId"
+      responses:
+        "200":
+          description: Restored task
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Task"
+
+  /tasks/{taskId}/duplicate:
+    post:
+      tags: [Tasks]
+      summary: Duplicate task including all subtasks (reset to incomplete)
+      parameters:
+        - $ref: "#/components/parameters/TaskId"
+      responses:
+        "201":
+          description: Duplicated task
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Task"
+
+  /tasks/reorder:
+    post:
+      tags: [Tasks]
+      summary: Reorder tasks via 6-dot Drag & Drop within allowed Today smart groups
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [scheduled_date, group, ordered_task_ids]
+              properties:
+                scheduled_date:
+                  type: string
+                  format: date
+                group:
+                  type: string
+                  enum: [urgent_important, normal_untimed]
+                ordered_task_ids:
+                  type: array
+                  items:
+                    type: string
+                    format: uuid
+      responses:
+        "204":
+          description: Reordered
+
+  /tasks/rollover-backlog:
+    post:
+      tags: [Tasks]
+      summary: 1-tap rollover of all incomplete tasks from prior dates to target date (returns moved IDs & previous dates for Undo)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [target_date]
+              properties:
+                target_date:
+                  type: string
+                  format: date
+      responses:
+        "200":
+          description: Rollover result for immediate Undo support
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [moved_tasks]
+                properties:
+                  moved_tasks:
+                    type: array
+                    items:
+                      type: object
+                      required: [task_id, previous_date]
+                      properties:
+                        task_id:
+                          type: string
+                          format: uuid
+                        previous_date:
+                          type: string
+                          format: date
+
+  /tasks/{taskId}/subtasks:
+    post:
+      tags: [Tasks]
+      summary: Add subtask (enforces max 100 subtasks per task)
+      parameters:
+        - $ref: "#/components/parameters/TaskId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title]
+              properties:
+                title:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+      responses:
+        "201":
+          description: Subtask created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Subtask"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+
+  /tasks/{taskId}/subtasks/{subtaskId}:
+    patch:
+      tags: [Tasks]
+      summary: Update subtask (auto-completes parent at 100%, reverts parent if unchecked)
+      parameters:
+        - $ref: "#/components/parameters/TaskId"
+        - name: subtaskId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                is_completed:
+                  type: boolean
+      responses:
+        "200":
+          description: Updated parent task with subtasks
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Task"
+    delete:
+      tags: [Tasks]
+      summary: Delete subtask
+      parameters:
+        - $ref: "#/components/parameters/TaskId"
+        - name: subtaskId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Subtask deleted
+
+  /recurrence-rules:
+    get:
+      tags: [Tasks]
+      summary: List active recurring task rules for the authenticated user
+      responses:
+        "200":
+          description: Recurrence rules list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RecurrenceRule"
+
+  /recurrence-rules/{ruleId}:
+    patch:
+      tags: [Tasks]
+      summary: Update a recurring task rule (schedule, template title/priority/time/reminder, or end_date)
+      parameters:
+        - name: ruleId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateRecurrenceRuleRequest"
+      responses:
+        "200":
+          description: Updated recurrence rule
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecurrenceRule"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+    delete:
+      tags: [Tasks]
+      summary: Soft-delete/stop a recurring task rule (preserves already-completed historical task instances)
+      parameters:
+        - name: ruleId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Recurrence rule stopped
+
+  /daily-notes/{date}:
+    put:
+      tags: [Tasks]
+      summary: Upsert Daily Note for a specific date
+      parameters:
+        - name: date
+          in: path
+          required: true
+          schema:
+            type: string
+            format: date
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [content]
+              properties:
+                content:
+                  type: string
+                  maxLength: 10000
+      responses:
+        "200":
+          description: Daily note saved
+
+  # ──────────────────────── MOD-02: GOALS ─────────────────────────
+  /life-areas:
+    get:
+      tags: [Goals]
+      summary: List default and custom life areas plus Life Area Balance distribution
+      responses:
+        "200":
+          description: Life areas and balance data
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [areas, balance]
+                properties:
+                  areas:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/LifeArea"
+                  balance:
+                    type: array
+                    items:
+                      type: object
+                      required: [life_area_id, name, goal_count, avg_progress_pct]
+                      properties:
+                        life_area_id:
+                          type: string
+                          format: uuid
+                        name:
+                          type: string
+                        goal_count:
+                          type: integer
+                        avg_progress_pct:
+                          type: number
+    post:
+      tags: [Goals]
+      summary: Create custom life area
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, color_token, icon]
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 60
+                color_token:
+                  type: string
+                icon:
+                  type: string
+      responses:
+        "201":
+          description: Life area created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LifeArea"
+
+  /goals:
+    get:
+      tags: [Goals]
+      summary: List goals with steps, progress vs elapsed-time bars, orange/red alerts, and 28-day daily effort
+      parameters:
+        - name: today
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: Goals list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/GoalDetail"
+    post:
+      tags: [Goals]
+      summary: Create a goal
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateGoalRequest"
+      responses:
+        "201":
+          description: Goal created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GoalDetail"
+
+  /goals/{goalId}:
+    patch:
+      tags: [Goals]
+      summary: Update goal metadata or status
+      parameters:
+        - $ref: "#/components/parameters/GoalId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateGoalRequest"
+      responses:
+        "200":
+          description: Updated goal
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GoalDetail"
+    delete:
+      tags: [Goals]
+      summary: Soft-delete goal and clean up linked task references
+      parameters:
+        - $ref: "#/components/parameters/GoalId"
+      responses:
+        "204":
+          description: Goal deleted
+
+  /goals/{goalId}/steps:
+    post:
+      tags: [Goals]
+      summary: Add goal step (enforces max 30 steps per goal)
+      parameters:
+        - $ref: "#/components/parameters/GoalId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title]
+              properties:
+                title:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                due_date:
+                  type: [string, "null"]
+                  format: date
+      responses:
+        "201":
+          description: Step created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GoalStep"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+
+  /goals/{goalId}/steps/{stepId}:
+    patch:
+      tags: [Goals]
+      summary: Update goal step (2-way syncs completion to linked Today task)
+      parameters:
+        - $ref: "#/components/parameters/GoalId"
+        - $ref: "#/components/parameters/StepId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                due_date:
+                  type: [string, "null"]
+                  format: date
+                is_completed:
+                  type: boolean
+      responses:
+        "200":
+          description: Updated step
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GoalStep"
+    delete:
+      tags: [Goals]
+      summary: Delete goal step and clean up linked Today task
+      parameters:
+        - $ref: "#/components/parameters/GoalId"
+        - $ref: "#/components/parameters/StepId"
+      responses:
+        "204":
+          description: Step deleted
+
+  /goals/{goalId}/steps/{stepId}/push-to-day:
+    post:
+      tags: [Goals]
+      summary: 1-tap push of a goal step onto Today or any specified date (creates 2-way synced task)
+      parameters:
+        - $ref: "#/components/parameters/GoalId"
+        - $ref: "#/components/parameters/StepId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [scheduled_date]
+              properties:
+                scheduled_date:
+                  type: string
+                  format: date
+      responses:
+        "201":
+          description: Synced task created/updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Task"
+
+  # ──────────────────────── MOD-03: HABITS ────────────────────────
+  /habits:
+    get:
+      tags: [Habits]
+      summary: List habits with logs and monthly fair-calculated stats (completion rate, longest streak, most consistent, distance to target)
+      parameters:
+        - name: month
+          in: query
+          required: true
+          schema:
+            type: string
+            pattern: "^\\d{4}-\\d{2}$"
+            example: "2026-12"
+      responses:
+        "200":
+          description: Habit tracker month payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HabitMonthResponse"
+    post:
+      tags: [Habits]
+      summary: Create Tick or Numeric habit
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateHabitRequest"
+      responses:
+        "201":
+          description: Habit created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Habit"
+
+  /habits/{habitId}:
+    patch:
+      tags: [Habits]
+      summary: Update habit definition or target
+      parameters:
+        - name: habitId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateHabitRequest"
+      responses:
+        "200":
+          description: Habit updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Habit"
+    delete:
+      tags: [Habits]
+      summary: Soft-delete habit
+      parameters:
+        - name: habitId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Habit deleted
+
+  /habits/logs/bulk:
+    put:
+      tags: [Habits]
+      summary: Upsert one or many habit log cells (supports single check, Bulk Check, numeric logging, and Undo batch restore)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [entries]
+              properties:
+                entries:
+                  type: array
+                  minItems: 1
+                  maxItems: 500
+                  items:
+                    type: object
+                    required: [habit_id, log_date]
+                    properties:
+                      habit_id:
+                        type: string
+                        format: uuid
+                      log_date:
+                        type: string
+                        format: date
+                      is_checked:
+                        type: [boolean, "null"]
+                      numeric_value:
+                        type: [number, "null"]
+      responses:
+        "200":
+          description: Logs updated
+
+  # ─────────────────────── MOD-04: PLANNING ───────────────────────
+  /plans/weekly:
+    get:
+      tags: [Planning]
+      summary: Get 7-day weekly plan (7 day cards with tasks, recurring tasks, goal deadline flags, weekly & daily notes, daily progress chart, and week-over-week commentary)
+      parameters:
+        - name: week_start
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: Weekly plan payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WeeklyPlanResponse"
+
+  /plans/weekly/note:
+    put:
+      tags: [Planning]
+      summary: Upsert weekly note
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [week_start_date, weekly_note]
+              properties:
+                week_start_date:
+                  type: string
+                  format: date
+                weekly_note:
+                  type: string
+                  maxLength: 5000
+      responses:
+        "200":
+          description: Weekly note saved
+
+  /plans/weekly/day-notes/{date}:
+    put:
+      tags: [Planning]
+      summary: Upsert per-day note on Weekly Plan (strictly max 1,000 characters)
+      parameters:
+        - name: date
+          in: path
+          required: true
+          schema:
+            type: string
+            format: date
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [content]
+              properties:
+                content:
+                  type: string
+                  maxLength: 1000
+      responses:
+        "200":
+          description: Day note saved
+        "400":
+          $ref: "#/components/responses/ValidationError"
+
+  /plans/yearly/{year}:
+    get:
+      tags: [Planning]
+      summary: Get Yearly Plan (keyword, vision, 12 monthly lists with subtasks & progress, goal deadline flags with overdue red alerts, overall annual progress ring)
+      parameters:
+        - name: year
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 2000
+            maximum: 2100
+      responses:
+        "200":
+          description: Yearly plan payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/YearlyPlanResponse"
+    put:
+      tags: [Planning]
+      summary: Upsert keyword of the year and vision
+      parameters:
+        - name: year
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 2000
+            maximum: 2100
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                keyword_of_year:
+                  type: string
+                  maxLength: 120
+                vision:
+                  type: string
+                  maxLength: 5000
+      responses:
+        "200":
+          description: Yearly metadata saved
+
+  /plans/yearly/{year}/months/{month}/items:
+    post:
+      tags: [Planning]
+      summary: Add item to one of the 12 monthly plan lists
+      parameters:
+        - name: year
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: month
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 12
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title]
+              properties:
+                title:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                priority:
+                  type: string
+                  enum: [high, medium, normal]
+      responses:
+        "201":
+          description: Month item created
+
+  /plans/yearly/items/{itemId}:
+    patch:
+      tags: [Planning]
+      summary: Update monthly plan item or its subtasks
+      parameters:
+        - name: itemId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                priority:
+                  type: string
+                  enum: [high, medium, normal]
+                is_completed:
+                  type: boolean
+                subtasks:
+                  type: array
+                  items:
+                    type: object
+                    required: [title, is_completed]
+                    properties:
+                      id:
+                        type: string
+                        format: uuid
+                      title:
+                        type: string
+                      is_completed:
+                        type: boolean
+      responses:
+        "200":
+          description: Item updated
+    delete:
+      tags: [Planning]
+      summary: Delete monthly plan item
+      parameters:
+        - name: itemId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Item deleted
+
+  # ──────────────────────── MOD-05: FOCUS ─────────────────────────
+  /focus/sessions:
+    post:
+      tags: [Focus]
+      summary: Record a completed or partial (>= 5 min) focus session and optionally mark attached task/goal complete
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateFocusSessionRequest"
+      responses:
+        "201":
+          description: Focus session recorded (returns updated daily forest stage)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FocusSessionResult"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+
+  /focus/stats:
+    get:
+      tags: [Focus]
+      summary: Get daily forest state (5 stages), focus streak, session history, 7d/30d/12m charts, and peak focus hour analysis
+      parameters:
+        - name: range
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [7d, 30d, 12m]
+        - name: today
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: Focus statistics and forest growth
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FocusStatsResponse"
+
+  # ────────────────────── MOD-06: ANALYTICS ───────────────────────
+  /analytics/overview:
+    get:
+      tags: [Analytics]
+      summary: Get productivity report across 5 timeframes with previous-period comparison and Mon-Sun composite score (0-100)
+      parameters:
+        - name: range
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [4w, 8w, 12w, 6m, 1y]
+        - name: today
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: Analytics report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalyticsOverviewResponse"
+
+  /export/excel:
+    get:
+      tags: [Analytics]
+      summary: Export all user data across all modules as an Excel (.xlsx) workbook
+      responses:
+        "200":
+          description: Excel workbook file stream
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+
+  # ───────────────────────────── SYNC ─────────────────────────────
+  /sync/push:
+    post:
+      tags: [Sync]
+      summary: Push queued offline/multi-device operations with field-level merge and idempotency
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SyncPushRequest"
+      responses:
+        "200":
+          description: Merge results and updated sync cursor
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SyncPushResponse"
+
+  /sync/pull:
+    get:
+      tags: [Sync]
+      summary: Pull all entity changes since last sync cursor for multi-device convergence
+      parameters:
+        - name: since_seq
+          in: query
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+      responses:
+        "200":
+          description: Incremental entity deltas and latest cursor
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SyncPullResponse"
+
+  # ──────────────────────────── AUDIO ─────────────────────────────
+  /audio/tracks:
+    get:
+      tags: [Audio]
+      summary: List built-in chill tracks (Có lời, Không lời, Mix) and user's saved favorites/YouTube links
+      responses:
+        "200":
+          description: Audio catalog and user favorites
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AudioCatalogResponse"
+
+  /audio/favorites:
+    post:
+      tags: [Audio]
+      summary: Save a built-in track or validated YouTube URL to favorites
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [source_type, custom_title]
+              properties:
+                source_type:
+                  type: string
+                  enum: [builtin, youtube]
+                audio_track_id:
+                  type: [string, "null"]
+                  format: uuid
+                youtube_url:
+                  type: [string, "null"]
+                  format: uri
+                custom_title:
+                  type: string
+                  minLength: 1
+                  maxLength: 150
+      responses:
+        "201":
+          description: Favorite saved
+        "400":
+          $ref: "#/components/responses/ValidationError"
+
+  /audio/favorites/{favoriteId}:
+    delete:
+      tags: [Audio]
+      summary: Remove saved favorite audio
+      parameters:
+        - name: favoriteId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Favorite removed
+
+  # ─────────────────────────── SUPPORT ────────────────────────────
+  /support/tutorials:
+    get:
+      tags: [Support]
+      summary: Get tutorial video library with module chapter timestamps
+      responses:
+        "200":
+          description: Tutorial chapters by module
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TutorialModuleChapter"
+
+  /support/feedback:
+    post:
+      tags: [Support]
+      summary: Submit feedback or bug report (persisted to DB + optional async email/webhook forwarding)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [category, subject, message]
+              properties:
+                category:
+                  type: string
+                  enum: [feedback, bug]
+                subject:
+                  type: string
+                  minLength: 1
+                  maxLength: 150
+                message:
+                  type: string
+                  minLength: 1
+                  maxLength: 4000
+      responses:
+        "201":
+          description: Feedback persisted
+        "400":
+          $ref: "#/components/responses/ValidationError"
+
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: daynook_access
+
+  parameters:
+    TaskId:
+      name: taskId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    GoalId:
+      name: goalId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    StepId:
+      name: stepId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+  responses:
+    ValidationError:
+      description: Input validation failed
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    UnauthorizedError:
+      description: Authentication required or invalid credentials
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    ConflictError:
+      description: Resource already exists
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        field_errors:
+          type: object
+          additionalProperties:
+            type: string
+
+    RegisterRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 255
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+        display_name:
+          type: string
+          maxLength: 100
+        timezone:
+          type: string
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 1
+
+    ChangePasswordRequest:
+      type: object
+      required: [current_password, new_password]
+      properties:
+        current_password:
+          type: string
+        new_password:
+          type: string
+          minLength: 8
+          maxLength: 128
+
+    UserProfile:
+      type: object
+      required: [id, email, display_name, timezone]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        display_name:
+          type: string
+        timezone:
+          type: string
+
+    UserPreferences:
+      type: object
+      required:
+        - aesthetic_mode
+        - color_palette
+        - theme_mode
+        - block_orders
+        - pomodoro_alarm_volume
+        - goal_group_by_area
+      properties:
+        aesthetic_mode:
+          type: string
+          enum: [hand-drawn, basic]
+        color_palette:
+          $ref: "#/components/schemas/ColorPalette"
+        theme_mode:
+          type: string
+          enum: [light, pure-dark]
+        block_orders:
+          $ref: "#/components/schemas/BlockOrders"
+        pomodoro_alarm_volume:
+          type: integer
+          minimum: 0
+          maximum: 100
+        goal_group_by_area:
+          type: boolean
+
+    ColorPalette:
+      type: string
+      enum:
+        - bamboo-green
+        - pastel-blossom
+        - minimal-mono
+        - warm-latte
+        - ocean-mist
+        - sunset-clay
+        - lavender-dusk
+        - forest-moss
+        - nordic-slate
+        - honey-ochre
+
+    BlockOrders:
+      type: object
+      required: [today, habits, weekly, yearly]
+      properties:
+        today:
+          type: array
+          items:
+            type: string
+        habits:
+          type: array
+          items:
+            type: string
+        weekly:
+          type: array
+          items:
+            type: string
+        yearly:
+          type: array
+          items:
+            type: string
+
+    UpdatePreferencesRequest:
+      type: object
+      properties:
+        aesthetic_mode:
+          type: string
+          enum: [hand-drawn, basic]
+        color_palette:
+          $ref: "#/components/schemas/ColorPalette"
+        theme_mode:
+          type: string
+          enum: [light, pure-dark]
+        block_orders:
+          $ref: "#/components/schemas/BlockOrders"
+        pomodoro_alarm_volume:
+          type: integer
+          minimum: 0
+          maximum: 100
+        goal_group_by_area:
+          type: boolean
+
+    RecurrenceRule:
+      type: object
+      required: [id, rule_type, start_date, template_title, template_priority]
+      properties:
+        id:
+          type: string
+          format: uuid
+        rule_type:
+          type: string
+          enum: [weekly_days, monthly_day, monthly_nth_weekday, every_n_days]
+        weekdays:
+          type: [array, "null"]
+          items:
+            type: integer
+            minimum: 1
+            maximum: 7
+        day_of_month:
+          type: [integer, "null"]
+          minimum: 1
+          maximum: 31
+        nth_week:
+          type: [integer, "null"]
+          minimum: 1
+          maximum: 5
+        nth_weekday:
+          type: [integer, "null"]
+          minimum: 1
+          maximum: 7
+        interval_days:
+          type: [integer, "null"]
+          minimum: 1
+        start_date:
+          type: string
+          format: date
+        end_date:
+          type: [string, "null"]
+          format: date
+        template_title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        template_priority:
+          type: string
+          enum: [urgent_important, normal]
+        template_due_time:
+          type: [string, "null"]
+        template_reminder_minutes:
+          type: [integer, "null"]
+          enum: [5, 10, 15, 30, null]
+
+    UpdateRecurrenceRuleRequest:
+      type: object
+      properties:
+        rule_type:
+          type: string
+          enum: [weekly_days, monthly_day, monthly_nth_weekday, every_n_days]
+        weekdays:
+          type: array
+          items:
+            type: integer
+            minimum: 1
+            maximum: 7
+        day_of_month:
+          type: integer
+          minimum: 1
+          maximum: 31
+        nth_week:
+          type: integer
+          minimum: 1
+          maximum: 5
+        nth_weekday:
+          type: integer
+          minimum: 1
+          maximum: 7
+        interval_days:
+          type: integer
+          minimum: 1
+        end_date:
+          type: [string, "null"]
+          format: date
+        template_title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        template_priority:
+          type: string
+          enum: [urgent_important, normal]
+        template_due_time:
+          type: [string, "null"]
+        template_reminder_minutes:
+          type: [integer, "null"]
+          enum: [5, 10, 15, 30, null]
+
+    RecurrenceRuleInput:
+      type: object
+      required: [rule_type, start_date]
+      properties:
+        rule_type:
+          type: string
+          enum: [weekly_days, monthly_day, monthly_nth_weekday, every_n_days]
+        weekdays:
+          type: array
+          items:
+            type: integer
+            minimum: 1
+            maximum: 7
+        day_of_month:
+          type: integer
+          minimum: 1
+          maximum: 31
+        nth_week:
+          type: integer
+          minimum: 1
+          maximum: 5
+        nth_weekday:
+          type: integer
+          minimum: 1
+          maximum: 7
+        interval_days:
+          type: integer
+          minimum: 1
+        start_date:
+          type: string
+          format: date
+        end_date:
+          type: [string, "null"]
+          format: date
+
+    Subtask:
+      type: object
+      required: [id, title, is_completed, sort_order]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        is_completed:
+          type: boolean
+        sort_order:
+          type: integer
+
+    Task:
+      type: object
+      required: [id, title, scheduled_date, priority, manual_order, is_completed, subtasks]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        scheduled_date:
+          type: string
+          format: date
+        due_time:
+          type: [string, "null"]
+          example: "09:30"
+        priority:
+          type: string
+          enum: [urgent_important, normal]
+        manual_order:
+          type: number
+        is_completed:
+          type: boolean
+        reminder_minutes:
+          type: [integer, "null"]
+          enum: [5, 10, 15, 30, null]
+        goal_step_id:
+          type: [string, "null"]
+          format: uuid
+        recurrence_rule_id:
+          type: [string, "null"]
+          format: uuid
+        subtasks:
+          type: array
+          items:
+            $ref: "#/components/schemas/Subtask"
+
+    CreateTaskRequest:
+      type: object
+      required: [title, scheduled_date]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        scheduled_date:
+          type: string
+          format: date
+        due_time:
+          type: [string, "null"]
+        priority:
+          type: string
+          enum: [urgent_important, normal]
+        reminder_minutes:
+          type: [integer, "null"]
+          enum: [5, 10, 15, 30, null]
+        recurrence:
+          $ref: "#/components/schemas/RecurrenceRuleInput"
+        subtasks:
+          type: array
+          maxItems: 100
+          items:
+            type: string
+            minLength: 1
+            maxLength: 200
+
+    UpdateTaskRequest:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        scheduled_date:
+          type: string
+          format: date
+        due_time:
+          type: [string, "null"]
+        priority:
+          type: string
+          enum: [urgent_important, normal]
+        is_completed:
+          type: boolean
+        reminder_minutes:
+          type: [integer, "null"]
+          enum: [5, 10, 15, 30, null]
+
+    TodayViewResponse:
+      type: object
+      required: [date, up_next_task, tasks, daily_note, overdue_backlog_count, completion_pct]
+      properties:
+        date:
+          type: string
+          format: date
+        up_next_task:
+          oneOf:
+            - $ref: "#/components/schemas/Task"
+            - type: "null"
+        tasks:
+          type: array
+          items:
+            $ref: "#/components/schemas/Task"
+        daily_note:
+          type: string
+        overdue_backlog_count:
+          type: integer
+        completion_pct:
+          type: number
+
+    LifeArea:
+      type: object
+      required: [id, name, color_token, icon, is_default]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        color_token:
+          type: string
+        icon:
+          type: string
+        is_default:
+          type: boolean
+
+    GoalStep:
+      type: object
+      required: [id, goal_id, title, is_completed, sort_order]
+      properties:
+        id:
+          type: string
+          format: uuid
+        goal_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        due_date:
+          type: [string, "null"]
+          format: date
+        is_completed:
+          type: boolean
+        sort_order:
+          type: integer
+        pushed_task_date:
+          type: [string, "null"]
+          format: date
+
+    GoalDetail:
+      type: object
+      required:
+        - id
+        - life_area_id
+        - title
+        - start_date
+        - due_date
+        - status
+        - progress_pct
+        - elapsed_time_pct
+        - is_behind_schedule
+        - is_overdue
+        - steps
+        - daily_effort_28d
+      properties:
+        id:
+          type: string
+          format: uuid
+        life_area_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        description:
+          type: string
+        start_date:
+          type: string
+          format: date
+        due_date:
+          type: string
+          format: date
+        status:
+          type: string
+          enum: [active, completed, archived]
+        progress_pct:
+          type: number
+        elapsed_time_pct:
+          type: number
+        is_behind_schedule:
+          type: boolean
+        is_overdue:
+          type: boolean
+        steps:
+          type: array
+          items:
+            $ref: "#/components/schemas/GoalStep"
+        daily_effort_28d:
+          type: array
+          items:
+            type: object
+            required: [date, count]
+            properties:
+              date:
+                type: string
+                format: date
+              count:
+                type: integer
+
+    CreateGoalRequest:
+      type: object
+      required: [life_area_id, title, start_date, due_date]
+      properties:
+        life_area_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+          maxLength: 2000
+        start_date:
+          type: string
+          format: date
+        due_date:
+          type: string
+          format: date
+
+    UpdateGoalRequest:
+      type: object
+      properties:
+        life_area_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+          maxLength: 2000
+        start_date:
+          type: string
+          format: date
+        due_date:
+          type: string
+          format: date
+        status:
+          type: string
+          enum: [active, completed, archived]
+
+    Habit:
+      type: object
+      required: [id, name, habit_type, schedule_type, start_date]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        habit_type:
+          type: string
+          enum: [tick, numeric]
+        schedule_type:
+          type: string
+          enum: [daily, weekly_days, every_n_days]
+        schedule_weekdays:
+          type: [array, "null"]
+          items:
+            type: integer
+        schedule_interval_days:
+          type: [integer, "null"]
+        start_date:
+          type: string
+          format: date
+        unit:
+          type: [string, "null"]
+        target_mode:
+          type: [string, "null"]
+          enum: [min, max, exact, null]
+        target_value:
+          type: [number, "null"]
+
+    CreateHabitRequest:
+      type: object
+      required: [name, habit_type, schedule_type, start_date]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        habit_type:
+          type: string
+          enum: [tick, numeric]
+        schedule_type:
+          type: string
+          enum: [daily, weekly_days, every_n_days]
+        schedule_weekdays:
+          type: array
+          items:
+            type: integer
+            minimum: 1
+            maximum: 7
+        schedule_interval_days:
+          type: integer
+          minimum: 1
+        start_date:
+          type: string
+          format: date
+        unit:
+          type: string
+          maxLength: 30
+        target_mode:
+          type: string
+          enum: [min, max, exact]
+        target_value:
+          type: number
+
+    UpdateHabitRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        schedule_type:
+          type: string
+          enum: [daily, weekly_days, every_n_days]
+        schedule_weekdays:
+          type: array
+          items:
+            type: integer
+        schedule_interval_days:
+          type: integer
+          minimum: 1
+        unit:
+          type: string
+        target_mode:
+          type: string
+          enum: [min, max, exact]
+        target_value:
+          type: number
+
+    HabitMonthResponse:
+      type: object
+      required: [month, habits, summary]
+      properties:
+        month:
+          type: string
+        habits:
+          type: array
+          items:
+            type: object
+            required: [habit, logs, fair_completion_pct, scheduled_days, completed_days, longest_streak, distance_to_target]
+            properties:
+              habit:
+                $ref: "#/components/schemas/Habit"
+              logs:
+                type: array
+                items:
+                  type: object
+                  required: [log_date, is_scheduled, is_completed]
+                  properties:
+                    log_date:
+                      type: string
+                      format: date
+                    is_scheduled:
+                      type: boolean
+                    is_checked:
+                      type: [boolean, "null"]
+                    numeric_value:
+                      type: [number, "null"]
+                    is_completed:
+                      type: boolean
+              fair_completion_pct:
+                type: [number, "null"]
+              scheduled_days:
+                type: integer
+              completed_days:
+                type: integer
+              longest_streak:
+                type: integer
+              distance_to_target:
+                type: [number, "null"]
+        summary:
+          type: object
+          required: [overall_completion_pct, longest_streak, most_consistent_habit_name]
+          properties:
+            overall_completion_pct:
+              type: [number, "null"]
+            longest_streak:
+              type: integer
+            most_consistent_habit_name:
+              type: [string, "null"]
+
+    WeeklyPlanResponse:
+      type: object
+      required: [week_start_date, weekly_note, days, previous_week_completion_pct, current_week_completion_pct, comparison_commentary]
+      properties:
+        week_start_date:
+          type: string
+          format: date
+        weekly_note:
+          type: string
+        days:
+          type: array
+          minItems: 7
+          maxItems: 7
+          items:
+            type: object
+            required: [date, tasks, deadline_flags, day_note, completion_pct]
+            properties:
+              date:
+                type: string
+                format: date
+              tasks:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Task"
+              deadline_flags:
+                type: array
+                items:
+                  type: object
+                  required: [entity_type, entity_id, title, is_overdue]
+                  properties:
+                    entity_type:
+                      type: string
+                      enum: [goal, goal_step]
+                    entity_id:
+                      type: string
+                      format: uuid
+                    title:
+                      type: string
+                    is_overdue:
+                      type: boolean
+              day_note:
+                type: string
+              completion_pct:
+                type: number
+        previous_week_completion_pct:
+          type: number
+        current_week_completion_pct:
+          type: number
+        comparison_commentary:
+          type: string
+
+    YearlyPlanResponse:
+      type: object
+      required: [year, keyword_of_year, vision, annual_progress_pct, months]
+      properties:
+        year:
+          type: integer
+        keyword_of_year:
+          type: string
+        vision:
+          type: string
+        annual_progress_pct:
+          type: number
+        months:
+          type: array
+          minItems: 12
+          maxItems: 12
+          items:
+            type: object
+            required: [month, items, goal_deadlines]
+            properties:
+              month:
+                type: integer
+              items:
+                type: array
+                items:
+                  type: object
+                  required: [id, title, priority, is_completed, progress_pct, subtasks]
+                  properties:
+                    id:
+                      type: string
+                      format: uuid
+                    title:
+                      type: string
+                    priority:
+                      type: string
+                      enum: [high, medium, normal]
+                    is_completed:
+                      type: boolean
+                    progress_pct:
+                      type: number
+                    subtasks:
+                      type: array
+                      items:
+                        $ref: "#/components/schemas/Subtask"
+              goal_deadlines:
+                type: array
+                items:
+                  type: object
+                  required: [entity_type, goal_id, title, due_date, is_overdue, progress_pct]
+                  properties:
+                    entity_type:
+                      type: string
+                      enum: [goal, goal_step]
+                    goal_id:
+                      type: string
+                      format: uuid
+                    step_id:
+                      type: [string, "null"]
+                      format: uuid
+                    title:
+                      type: string
+                    due_date:
+                      type: string
+                      format: date
+                    is_overdue:
+                      type: boolean
+                    progress_pct:
+                      type: number
+
+    CreateFocusSessionRequest:
+      type: object
+      required: [focus_date, started_at, ended_at, planned_seconds, actual_seconds, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        task_id:
+          type: [string, "null"]
+          format: uuid
+        goal_id:
+          type: [string, "null"]
+          format: uuid
+        focus_date:
+          type: string
+          format: date
+        started_at:
+          type: string
+          format: date-time
+        ended_at:
+          type: string
+          format: date-time
+        planned_seconds:
+          type: integer
+          minimum: 60
+        actual_seconds:
+          type: integer
+          minimum: 300
+        status:
+          type: string
+          enum: [completed, stopped_partial]
+        mark_linked_completed:
+          type: boolean
+
+    FocusSessionResult:
+      type: object
+      required: [session_id, today_total_minutes, daily_forest_stage]
+      properties:
+        session_id:
+          type: string
+          format: uuid
+        today_total_minutes:
+          type: integer
+        daily_forest_stage:
+          type: string
+          enum: [seed, sprout, bloom, fruit, forest]
+
+    FocusStatsResponse:
+      type: object
+      required: [today_total_minutes, daily_forest_stage, focus_streak_days, peak_hour_label, chart_series, recent_sessions]
+      properties:
+        today_total_minutes:
+          type: integer
+        daily_forest_stage:
+          type: string
+          enum: [seed, sprout, bloom, fruit, forest]
+        focus_streak_days:
+          type: integer
+        peak_hour_label:
+          type: [string, "null"]
+        chart_series:
+          type: array
+          items:
+            type: object
+            required: [label, minutes, stage]
+            properties:
+              label:
+                type: string
+              minutes:
+                type: integer
+              stage:
+                type: string
+        recent_sessions:
+          type: array
+          items:
+            type: object
+            required: [id, focus_date, actual_seconds, status]
+            properties:
+              id:
+                type: string
+                format: uuid
+              focus_date:
+                type: string
+                format: date
+              actual_seconds:
+                type: integer
+              status:
+                type: string
+              linked_title:
+                type: [string, "null"]
+
+    AnalyticsOverviewResponse:
+      type: object
+      required:
+        - range
+        - current_period
+        - previous_period
+        - delta_pct
+        - weekday_performance
+        - best_weekday
+      properties:
+        range:
+          type: string
+          enum: [4w, 8w, 12w, 6m, 1y]
+        current_period:
+          $ref: "#/components/schemas/PeriodMetrics"
+        previous_period:
+          $ref: "#/components/schemas/PeriodMetrics"
+        delta_pct:
+          type: object
+          required: [tasks_pct_delta, habits_pct_delta, focus_minutes_delta_pct, composite_score_delta]
+          properties:
+            tasks_pct_delta:
+              type: number
+            habits_pct_delta:
+              type: number
+            focus_minutes_delta_pct:
+              type: number
+            composite_score_delta:
+              type: number
+        weekday_performance:
+          type: array
+          minItems: 7
+          maxItems: 7
+          items:
+            type: object
+            required: [weekday, label, composite_score, task_completion_pct, habit_completion_pct, avg_focus_minutes]
+            properties:
+              weekday:
+                type: integer
+                minimum: 1
+                maximum: 7
+              label:
+                type: string
+              composite_score:
+                type: number
+              task_completion_pct:
+                type: [number, "null"]
+              habit_completion_pct:
+                type: [number, "null"]
+              avg_focus_minutes:
+                type: number
+        best_weekday:
+          type: [string, "null"]
+
+    PeriodMetrics:
+      type: object
+      required: [task_completion_pct, tasks_completed, habit_completion_pct, total_focus_minutes, composite_score]
+      properties:
+        task_completion_pct:
+          type: number
+        tasks_completed:
+          type: integer
+        habit_completion_pct:
+          type: number
+        total_focus_minutes:
+          type: integer
+        composite_score:
+          type: number
+
+    SyncPushRequest:
+      type: object
+      required: [operations]
+      properties:
+        operations:
+          type: array
+          items:
+            type: object
+            required: [op_id, entity_type, entity_id, action, changed_fields, client_updated_at]
+            properties:
+              op_id:
+                type: string
+                format: uuid
+              entity_type:
+                type: string
+              entity_id:
+                type: string
+                format: uuid
+              action:
+                type: string
+                enum: [upsert, delete]
+              changed_fields:
+                type: object
+                additionalProperties: true
+              client_updated_at:
+                type: string
+                format: date-time
+
+    SyncPushResponse:
+      type: object
+      required: [latest_seq, applied_op_ids, merged_entities]
+      properties:
+        latest_seq:
+          type: integer
+          format: int64
+        applied_op_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        merged_entities:
+          type: array
+          items:
+            type: object
+
+    SyncPullResponse:
+      type: object
+      required: [latest_seq, changes]
+      properties:
+        latest_seq:
+          type: integer
+          format: int64
+        changes:
+          type: array
+          items:
+            type: object
+            required: [entity_type, entity_id, sync_seq, deleted, payload]
+            properties:
+              entity_type:
+                type: string
+              entity_id:
+                type: string
+                format: uuid
+              sync_seq:
+                type: integer
+                format: int64
+              deleted:
+                type: boolean
+              payload:
+                type: object
+
+    AudioCatalogResponse:
+      type: object
+      required: [tracks, favorites]
+      properties:
+        tracks:
+          type: array
+          items:
+            type: object
+            required: [id, title, artist, category, stream_url, duration_seconds]
+            properties:
+              id:
+                type: string
+                format: uuid
+              title:
+                type: string
+              artist:
+                type: string
+              category:
+                type: string
+                enum: [vocals, instrumental, mix]
+              stream_url:
+                type: string
+                format: uri
+              duration_seconds:
+                type: integer
+        favorites:
+          type: array
+          items:
+            type: object
+            required: [id, source_type, custom_title]
+            properties:
+              id:
+                type: string
+                format: uuid
+              source_type:
+                type: string
+                enum: [builtin, youtube]
+              audio_track_id:
+                type: [string, "null"]
+                format: uuid
+              youtube_url:
+                type: [string, "null"]
+              custom_title:
+                type: string
+
+    TutorialModuleChapter:
+      type: object
+      required: [module_code, title, video_url, start_seconds, duration_seconds]
+      properties:
+        module_code:
+          type: string
+          enum: [MOD-01, MOD-02, MOD-03, MOD-04, MOD-05, MOD-06]
+        title:
+          type: string
+        video_url:
+          type: string
+          format: uri
+        start_seconds:
+          type: integer
+          minimum: 0
+        duration_seconds:
+          type: integer
+          minimum: 1
