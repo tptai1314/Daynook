@@ -1,0 +1,60 @@
+[package]
+name = "daynook-api"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.82"
+description = "Daynook Productivity API (Axum + SQLx + Clean Architecture)"
+
+[lib]
+name = "daynook_api"
+path = "src/lib.rs"
+
+[[bin]]
+name = "daynook-api"
+path = "src/main.rs"
+
+[[test]]
+name = "auth_test"
+path = "tests/unit/auth_test.rs"
+
+[dependencies]
+argon2 = "0.5"
+async-trait = "0.1"
+axum = "0.8"
+axum-extra = { version = "0.10", features = ["cookie"] }
+chrono = { version = "0.4", features = ["serde"] }
+chrono-tz = "0.10"
+cookie = "0.18"
+dotenvy = "0.15"
+hex = "0.4"
+jsonwebtoken = "9"
+lettre = { version = "0.11", default-features = false, features = ["tokio1-rustls-tls", "smtp-transport", "builder"] }
+rand = "0.8"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+rust_xlsxwriter = "0.82"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "macros", "migrate", "chrono", "uuid", "json"] }
+thiserror = "2"
+tokio = { version = "1", features = ["full"] }
+tower = "0.5"
+tower-http = { version = "0.6", features = ["cors", "trace"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+uuid = { version = "1", features = ["v4", "v7", "serde"] }
+validator = { version = "0.20", features = ["derive"] }
+
+[dev-dependencies]
+http-body-util = "0.1"
+tower = { version = "0.5", features = ["util"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "warn"
+panic = "warn"
+todo = "warn"
+unimplemented = "warn"

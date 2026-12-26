@@ -1,0 +1,581 @@
+#![allow(clippy::panic)]
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+use async_trait::async_trait;
+use axum::body::Body;
+use axum::http::{header, Method, Request, StatusCode};
+use chrono::{DateTime, Duration, Utc};
+use daynook_api::config::AppConfig;
+use daynook_api::domain::auth::{
+    DefaultLifeAreaSeed, DefaultPreferencesSeed, PasswordResetTokenRecord, RefreshTokenRecord, User,
+};
+use daynook_api::domain::error::DomainError;
+use daynook_api::presentation::middleware::auth::AppState;
+use daynook_api::presentation::router::build_router;
+use daynook_api::service::auth_service::{AuthService, AuthSettings};
+use daynook_api::service::ports::{EmailNotifier, UserRepository};
+use http_body_util::BodyExt;
+use tower::ServiceExt;
+use uuid::Uuid;
+
+#[derive(Default)]
+struct FakeDb {
+    users: HashMap<Uuid, User>,
+    preferences: HashMap<Uuid, DefaultPreferencesSeed>,
+    life_areas: HashMap<Uuid, Vec<DefaultLifeAreaSeed>>,
+    refresh_tokens: HashMap<String, RefreshTokenRecord>,
+    reset_tokens: HashMap<String, PasswordResetTokenRecord>,
+}
+
+#[derive(Default)]
+struct FakeUserRepo {
+    db: Mutex<FakeDb>,
+}
+
+impl FakeUserRepo {
+    fn lock_db(&self) -> std::sync::MutexGuard<'_, FakeDb> {
+        self.db.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn seeded_areas_for(&self, user_id: Uuid) -> Vec<DefaultLifeAreaSeed> {
+        self.lock_db()
+            .life_areas
+            .get(&user_id)
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    fn has_preferences(&self, user_id: Uuid) -> bool {
+        self.lock_db().preferences.contains_key(&user_id)
+    }
+
+    fn active_refresh_count(&self, user_id: Uuid) -> usize {
+        let now = Utc::now();
+        self.lock_db()
+            .refresh_tokens
+            .values()
+            .filter(|t| t.user_id == user_id && t.is_active(now))
+            .count()
+    }
+
+    fn expire_all_reset_tokens(&self) {
+        let past = Utc::now() - Duration::minutes(1);
+        for token in self.lock_db().reset_tokens.values_mut() {
+            token.expires_at = past;
+        }
+    }
+}
+
+#[async_trait]
+impl UserRepository for FakeUserRepo {
+    async fn find_by_email(&self, email: &str) -> Result<Option<User>, DomainError> {
+        Ok(self
+            .lock_db()
+            .users
+            .values()
+            .find(|u| u.email == email)
+            .cloned())
+    }
+
+    async fn find_by_id(&self, user_id: Uuid) -> Result<Option<User>, DomainError> {
+        Ok(self.lock_db().users.get(&user_id).cloned())
+    }
+
+    async fn create_user_with_zero_setup(
+        &self,
+        user: &User,
+        preferences: &DefaultPreferencesSeed,
+        default_areas: &[DefaultLifeAreaSeed],
+    ) -> Result<User, DomainError> {
+        let mut db = self.lock_db();
+        if db.users.values().any(|u| u.email == user.email) {
+            return Err(DomainError::Conflict("Email đã tồn tại".to_string()));
+        }
+        db.users.insert(user.id, user.clone());
+        db.preferences.insert(user.id, preferences.clone());
+        db.life_areas.insert(user.id, default_areas.to_vec());
+        Ok(user.clone())
+    }
+
+    async fn update_password_hash(
+        &self,
+        user_id: Uuid,
+        new_password_hash: &str,
+        updated_at: DateTime<Utc>,
+    ) -> Result<(), DomainError> {
+        let mut db = self.lock_db();
+        if let Some(user) = db.users.get_mut(&user_id) {
+            user.password_hash = new_password_hash.to_string();
+            user.updated_at = updated_at;
+        }
+        Ok(())
+    }
+
+    async fn store_refresh_token(&self, token: &RefreshTokenRecord) -> Result<(), DomainError> {
+        self.lock_db()
+            .refresh_tokens
+            .insert(token.token_hash.clone(), token.clone());
+        Ok(())
+    }
+
+    async fn find_refresh_token_by_hash(
+        &self,
+        token_hash: &str,
+    ) -> Result<Option<RefreshTokenRecord>, DomainError> {
+        Ok(self.lock_db().refresh_tokens.get(token_hash).cloned())
+    }
+
+    async fn revoke_refresh_token(
+        &self,
+        token_hash: &str,
+        revoked_at: DateTime<Utc>,
+    ) -> Result<(), DomainError> {
+        if let Some(record) = self.lock_db().refresh_tokens.get_mut(token_hash) {
+            record.revoked_at = Some(revoked_at);
+        }
+        Ok(())
+    }
+
+    async fn revoke_all_user_refresh_tokens(
+        &self,
+        user_id: Uuid,
+        revoked_at: DateTime<Utc>,
+    ) -> Result<(), DomainError> {
+        for record in self.lock_db().refresh_tokens.values_mut() {
+            if record.user_id == user_id && record.revoked_at.is_none() {
+                record.revoked_at = Some(revoked_at);
+            }
+        }
+        Ok(())
+    }
+
+    async fn store_password_reset_token(
+        &self,
+        token: &PasswordResetTokenRecord,
+    ) -> Result<(), DomainError> {
+        self.lock_db()
+            .reset_tokens
+            .insert(token.token_hash.clone(), token.clone());
+        Ok(())
+    }
+
+    async fn find_password_reset_token_by_hash(
+        &self,
+        token_hash: &str,
+    ) -> Result<Option<PasswordResetTokenRecord>, DomainError> {
+        Ok(self.lock_db().reset_tokens.get(token_hash).cloned())
+    }
+
+    async fn mark_password_reset_token_used(
+        &self,
+        token_id: Uuid,
+        used_at: DateTime<Utc>,
+    ) -> Result<(), DomainError> {
+        for record in self.lock_db().reset_tokens.values_mut() {
+            if record.id == token_id {
+                record.used_at = Some(used_at);
+            }
+        }
+        Ok(())
+    }
+}
+
+#[derive(Default)]
+struct FakeEmailNotifier {
+    sent_reset_links: Mutex<Vec<(String, String)>>,
+}
+
+impl FakeEmailNotifier {
+    fn reset_links(&self) -> Vec<(String, String)> {
+        self.sent_reset_links
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+}
+
+#[async_trait]
+impl EmailNotifier for FakeEmailNotifier {
+    async fn send_password_reset_email(
+        &self,
+        recipient_email: &str,
+        reset_link: &str,
+    ) -> Result<(), DomainError> {
+        self.sent_reset_links
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push((recipient_email.to_string(), reset_link.to_string()));
+        Ok(())
+    }
+
+    async fn send_feedback_notification(
+        &self,
+        _category: &str,
+        _subject: &str,
+        _message: &str,
+        _user_email: &str,
+    ) -> Result<(), DomainError> {
+        Ok(())
+    }
+}
+
+fn build_test_service() -> (AuthService, Arc<FakeUserRepo>, Arc<FakeEmailNotifier>) {
+    let repo = Arc::new(FakeUserRepo::default());
+    let notifier = Arc::new(FakeEmailNotifier::default());
+    let settings = AuthSettings {
+        jwt_secret: "unit_test_jwt_secret_not_for_production_01".to_string(),
+        jwt_refresh_secret: "unit_test_refresh_secret_not_for_prod_02".to_string(),
+        access_token_ttl_minutes: 15,
+        refresh_token_ttl_days: 14,
+        password_reset_ttl_minutes: 30,
+        app_public_url: "http://localhost:3000".to_string(),
+    };
+    let service = AuthService::new(repo.clone(), notifier.clone(), settings);
+    (service, repo, notifier)
+}
+
+#[tokio::test]
+async fn register_seeds_zero_setup_workspace_and_issues_valid_tokens() {
+    let (service, repo, _) = build_test_service();
+
+    let session = service
+        .register(
+            "  Minh.Nguyen@Example.COM ",
+            "MatKhauAnToan123!",
+            Some("  Minh Nguyễn "),
+            Some("Asia/Ho_Chi_Minh"),
+        )
+        .await;
+
+    assert!(session.is_ok(), "register should succeed");
+    let Ok(session) = session else {
+        return;
+    };
+
+    assert_eq!(session.profile.email, "minh.nguyen@example.com");
+    assert_eq!(session.profile.display_name, "Minh Nguyễn");
+    assert_eq!(session.profile.timezone, "Asia/Ho_Chi_Minh");
+
+    // Zero-setup check: default preferences + 6 default Vietnamese life areas
+    assert!(repo.has_preferences(session.profile.id));
+    let areas = repo.seeded_areas_for(session.profile.id);
+    assert_eq!(areas.len(), 6);
+    let area_names: Vec<&str> = areas.iter().map(|a| a.name).collect();
+    assert_eq!(
+        area_names,
+        vec![
+            "Sức khỏe",
+            "Tài chính",
+            "Sự nghiệp",
+            "Phát triển bản thân",
+            "Mối quan hệ",
+            "Học tập",
+        ]
+    );
+    assert!(areas.iter().all(|a| a.is_default));
+
+    // Verify password stored as Argon2id hash (not plaintext)
+    let stored = repo.find_by_id(session.profile.id).await.ok().flatten();
+    assert!(stored.is_some());
+    if let Some(u) = stored {
+        assert!(u.password_hash.starts_with("$argon2id$"));
+        assert_ne!(u.password_hash, "MatKhauAnToan123!");
+    }
+
+    // Verify JWT access token decodes to the registered user
+    let claims = service.verify_access_token(&session.tokens.access_token);
+    assert!(claims.is_ok());
+    if let Ok(c) = claims {
+        assert_eq!(c.sub, session.profile.id);
+        assert_eq!(c.email, "minh.nguyen@example.com");
+    }
+}
+
+#[tokio::test]
+async fn register_rejects_invalid_fields_and_duplicate_email() {
+    let (service, _, _) = build_test_service();
+
+    let bad = service
+        .register("not-an-email", "123", Some(&"a".repeat(101)), Some("Invalid/TZ"))
+        .await;
+    assert!(matches!(bad, Err(DomainError::Validation { .. })));
+    if let Err(DomainError::Validation { field_errors, .. }) = bad {
+        assert!(field_errors.contains_key("email"));
+        assert!(field_errors.contains_key("password"));
+        assert!(field_errors.contains_key("display_name"));
+        assert!(field_errors.contains_key("timezone"));
+    }
+
+    let first = service
+        .register("dup@example.com", "ValidPass123!", None, None)
+        .await;
+    assert!(first.is_ok());
+
+    let duplicate = service
+        .register("DUP@example.com", "ValidPass123!", None, None)
+        .await;
+    assert!(matches!(duplicate, Err(DomainError::Conflict(_))));
+}
+
+#[tokio::test]
+async fn login_verifies_argon2_password_and_rejects_wrong_credentials() {
+    let (service, _, _) = build_test_service();
+    let _ = service
+        .register("user@example.com", "CorrectPass123", Some("Lan"), None)
+        .await;
+
+    let ok_login = service.login("USER@example.com", "CorrectPass123").await;
+    assert!(ok_login.is_ok());
+
+    let wrong_pw = service.login("user@example.com", "WrongPass123").await;
+    assert!(matches!(wrong_pw, Err(DomainError::Unauthorized(_))));
+
+    let unknown_email = service.login("ghost@example.com", "CorrectPass123").await;
+    assert!(matches!(unknown_email, Err(DomainError::Unauthorized(_))));
+}
+
+#[tokio::test]
+async fn refresh_rotates_tokens_and_rejects_reused_or_logged_out_tokens() {
+    let (service, repo, _) = build_test_service();
+    let Ok(session) = service
+        .register("rotate@example.com", "RotatePass123", None, None)
+        .await
+    else {
+        panic!("expected register to succeed");
+    };
+
+    let old_refresh = session.tokens.refresh_token.clone();
+    let rotated = service.refresh(&old_refresh).await;
+    assert!(rotated.is_ok());
+    let Ok(new_tokens) = rotated else {
+        return;
+    };
+    assert_ne!(new_tokens.refresh_token, old_refresh);
+    assert_eq!(repo.active_refresh_count(session.profile.id), 1);
+
+    // Reusing old revoked refresh token must fail and revoke all active sessions
+    let reuse = service.refresh(&old_refresh).await;
+    assert!(matches!(reuse, Err(DomainError::Unauthorized(_))));
+    assert_eq!(repo.active_refresh_count(session.profile.id), 0);
+
+    // Login again and test logout revocation
+    let Ok(session2) = service.login("rotate@example.com", "RotatePass123").await else {
+        panic!("expected login to succeed");
+    };
+    assert_eq!(repo.active_refresh_count(session.profile.id), 1);
+    assert!(service
+        .logout(Some(&session2.tokens.refresh_token))
+        .await
+        .is_ok());
+    assert_eq!(repo.active_refresh_count(session.profile.id), 0);
+}
+
+#[tokio::test]
+async fn change_password_validates_current_password_and_revokes_other_sessions() {
+    let (service, repo, _) = build_test_service();
+    let Ok(session1) = service
+        .register("change@example.com", "OldPassword123", None, None)
+        .await
+    else {
+        panic!("expected register to succeed");
+    };
+    let Ok(session2) = service
+        .login("change@example.com", "OldPassword123")
+        .await
+    else {
+        panic!("expected second login to succeed");
+    };
+    assert_eq!(repo.active_refresh_count(session1.profile.id), 2);
+
+    // Wrong current password must fail
+    let bad = service
+        .change_password(session1.profile.id, "NotOldPass", "NewPassword456")
+        .await;
+    assert!(matches!(bad, Err(DomainError::Unauthorized(_))));
+
+    // Valid password change revokes all old sessions and issues 1 new session
+    let changed = service
+        .change_password(session1.profile.id, "OldPassword123", "NewPassword456")
+        .await;
+    assert!(changed.is_ok());
+    assert_eq!(repo.active_refresh_count(session1.profile.id), 1);
+
+    // Old refresh token from session2 is no longer valid
+    assert!(matches!(
+        service.refresh(&session2.tokens.refresh_token).await,
+        Err(DomainError::Unauthorized(_))
+    ));
+
+    // Old password rejected, new password accepted
+    assert!(service
+        .login("change@example.com", "OldPassword123")
+        .await
+        .is_err());
+    assert!(service
+        .login("change@example.com", "NewPassword456")
+        .await
+        .is_ok());
+}
+
+#[tokio::test]
+async fn forgot_and_reset_password_flow_is_single_use_and_time_limited() {
+    let (service, repo, notifier) = build_test_service();
+    let Ok(session) = service
+        .register("reset@example.com", "InitialPass123", None, None)
+        .await
+    else {
+        panic!("expected register to succeed");
+    };
+
+    // Unknown email succeeds generically without dispatching email
+    assert!(service.forgot_password("unknown@example.com").await.is_ok());
+    assert!(notifier.reset_links().is_empty());
+
+    // Known email dispatches reset link containing token
+    assert!(service.forgot_password("reset@example.com").await.is_ok());
+    let links = notifier.reset_links();
+    assert_eq!(links.len(), 1);
+    let raw_token = links[0]
+        .1
+        .split("token=")
+        .nth(1)
+        .unwrap_or_default()
+        .to_string();
+    assert!(raw_token.len() >= 32);
+
+    // Reset password succeeds, revokes sessions, and consumes token
+    assert!(service
+        .reset_password(&raw_token, "BrandNewPass789")
+        .await
+        .is_ok());
+    assert_eq!(repo.active_refresh_count(session.profile.id), 0);
+
+    // Reusing the same token must fail
+    let second_use = service
+        .reset_password(&raw_token, "AnotherPass999")
+        .await;
+    assert!(matches!(second_use, Err(DomainError::Validation { .. })));
+
+    // Expired token must fail
+    assert!(service.forgot_password("reset@example.com").await.is_ok());
+    let links2 = notifier.reset_links();
+    let expired_token = links2[1]
+        .1
+        .split("token=")
+        .nth(1)
+        .unwrap_or_default()
+        .to_string();
+    repo.expire_all_reset_tokens();
+    let expired_res = service
+        .reset_password(&expired_token, "AnotherPass999")
+        .await;
+    assert!(matches!(expired_res, Err(DomainError::Validation { .. })));
+
+    // Login works with the newly reset password
+    assert!(service
+        .login("reset@example.com", "BrandNewPass789")
+        .await
+        .is_ok());
+}
+
+#[tokio::test]
+async fn router_enforces_csrf_guard_and_sets_httponly_auth_cookies() {
+    let (service, _, _) = build_test_service();
+    let test_env = HashMap::from([
+        (
+            "DATABASE_URL",
+            "postgres://placeholder@localhost:5432/daynook_test".to_string(),
+        ),
+        (
+            "JWT_SECRET",
+            "unit_test_jwt_secret_not_for_production_01".to_string(),
+        ),
+        (
+            "JWT_REFRESH_SECRET",
+            "unit_test_refresh_secret_not_for_prod_02".to_string(),
+        ),
+        ("CORS_ORIGIN", "http://localhost:3000".to_string()),
+    ]);
+    let Ok(cfg) = AppConfig::from_lookup(|k| test_env.get(k).cloned()) else {
+        panic!("expected test AppConfig to build");
+    };
+
+    let state = AppState {
+        auth_service: Arc::new(service),
+        config: Arc::new(cfg),
+    };
+    let Ok(app) = build_router(state) else {
+        panic!("expected router to build");
+    };
+
+    // 1. Health check returns 200 OK
+    let Ok(health_req) = Request::builder()
+        .method(Method::GET)
+        .uri("/api/v1/health")
+        .body(Body::empty())
+    else {
+        panic!("request build failed");
+    };
+    let Ok(health_res) = app.clone().oneshot(health_req).await;
+    assert_eq!(health_res.status(), StatusCode::OK);
+
+    // 2. Mutating request without X-Requested-With: Daynook is rejected with 403
+    let register_body = serde_json::json!({
+        "email": "cookie@example.com",
+        "password": "CookiePass123!",
+        "display_name": "Cookie User"
+    })
+    .to_string();
+
+    let Ok(no_csrf_req) = Request::builder()
+        .method(Method::POST)
+        .uri("/api/v1/auth/register")
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(register_body.clone()))
+    else {
+        panic!("request build failed");
+    };
+    let Ok(no_csrf_res) = app.clone().oneshot(no_csrf_req).await;
+    assert_eq!(no_csrf_res.status(), StatusCode::FORBIDDEN);
+
+    // 3. Valid register request returns 201 and sets HttpOnly access & refresh cookies
+    let Ok(valid_req) = Request::builder()
+        .method(Method::POST)
+        .uri("/api/v1/auth/register")
+        .header(header::CONTENT_TYPE, "application/json")
+        .header("x-requested-with", "Daynook")
+        .body(Body::from(register_body))
+    else {
+        panic!("request build failed");
+    };
+    let Ok(valid_res) = app.clone().oneshot(valid_req).await;
+    assert_eq!(valid_res.status(), StatusCode::CREATED);
+
+    let set_cookies: Vec<String> = valid_res
+        .headers()
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok().map(String::from))
+        .collect();
+    assert!(
+        set_cookies
+            .iter()
+            .any(|c| c.starts_with("daynook_access=") && c.contains("HttpOnly")),
+        "expected HttpOnly daynook_access cookie"
+    );
+    assert!(
+        set_cookies
+            .iter()
+            .any(|c| c.starts_with("daynook_refresh=") && c.contains("HttpOnly")),
+        "expected HttpOnly daynook_refresh cookie"
+    );
+
+    let Ok(collected) = valid_res.into_body().collect().await else {
+        panic!("body collect failed");
+    };
+    let body_text = String::from_utf8_lossy(&collected.to_bytes()).to_string();
+    assert!(body_text.contains("cookie@example.com"));
+    assert!(!body_text.contains("password_hash"));
+}
