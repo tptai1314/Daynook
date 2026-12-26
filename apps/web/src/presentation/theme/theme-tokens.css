@@ -1,0 +1,274 @@
+/* ============================================================================
+ * Daynook Design Tokens:
+ * - 2 Aesthetic Modes: hand-drawn (Sketch / Bullet Journal) & basic (Minimalist Flat)
+ * - 10 Built-in Color Palettes
+ * - 2 Surface Modes: light & pure-dark (#000000 OLED)
+ * Switching updates DOM data-* attributes in < 50ms without page reload.
+ * ============================================================================ */
+
+:root,
+[data-palette="bamboo-green"] {
+  --bg-page: #f7f5ef;
+  --bg-surface: #fffdf8;
+  --bg-muted: #eeeadf;
+  --text-primary: #252420;
+  --text-secondary: #5d5b52;
+  --border-subtle: #cfc8b6;
+  --border-ink: #2f3b31;
+  --ink-shadow: rgba(47, 59, 49, 0.16);
+  --paper-dot: rgba(47, 111, 78, 0.14);
+  --accent-primary: #2f6f4e;
+  --accent-primary-hover: #24583d;
+  --accent-soft: #e2f1e8;
+  --danger: #c63d3d;
+  --warning: #d97706;
+}
+
+[data-palette="pastel-blossom"] {
+  --bg-page: #fdf6f7;
+  --bg-surface: #ffffff;
+  --bg-muted: #f7e9ec;
+  --text-primary: #302226;
+  --text-secondary: #6d555c;
+  --border-subtle: #e7ccd2;
+  --border-ink: #5d3642;
+  --ink-shadow: rgba(93, 54, 66, 0.14);
+  --paper-dot: rgba(196, 94, 125, 0.14);
+  --accent-primary: #c45e7d;
+  --accent-primary-hover: #a74a66;
+  --accent-soft: #fce8ee;
+}
+
+[data-palette="minimal-mono"] {
+  --bg-page: #f7f7f7;
+  --bg-surface: #ffffff;
+  --bg-muted: #ebebeb;
+  --text-primary: #141414;
+  --text-secondary: #575757;
+  --border-subtle: #d4d4d4;
+  --border-ink: #1f1f1f;
+  --ink-shadow: rgba(20, 20, 20, 0.16);
+  --paper-dot: rgba(20, 20, 20, 0.11);
+  --accent-primary: #1f1f1f;
+  --accent-primary-hover: #000000;
+  --accent-soft: #e8e8e8;
+}
+
+[data-palette="warm-latte"] {
+  --bg-page: #f8f3ec;
+  --bg-surface: #fffcf7;
+  --bg-muted: #efe5d8;
+  --text-primary: #31261e;
+  --text-secondary: #6c594b;
+  --border-subtle: #dccbb8;
+  --border-ink: #4b382a;
+  --ink-shadow: rgba(75, 56, 42, 0.15);
+  --paper-dot: rgba(154, 102, 62, 0.15);
+  --accent-primary: #9a663e;
+  --accent-primary-hover: #7f5230;
+  --accent-soft: #f3e5d7;
+}
+
+[data-palette="ocean-mist"] {
+  --bg-page: #f2f7f9;
+  --bg-surface: #ffffff;
+  --bg-muted: #e3eef2;
+  --text-primary: #1b2c34;
+  --text-secondary: #4e6672;
+  --border-subtle: #c4d8e0;
+  --border-ink: #224455;
+  --ink-shadow: rgba(34, 68, 85, 0.15);
+  --paper-dot: rgba(31, 111, 139, 0.14);
+  --accent-primary: #1f6f8b;
+  --accent-primary-hover: #17576e;
+  --accent-soft: #dff1f7;
+}
+
+[data-palette="sunset-clay"] {
+  --bg-page: #fbf4ef;
+  --bg-surface: #fffdf9;
+  --bg-muted: #f4e6dc;
+  --text-primary: #33221c;
+  --text-secondary: #70554b;
+  --border-subtle: #e2c8b8;
+  --border-ink: #5a3426;
+  --ink-shadow: rgba(90, 52, 38, 0.15);
+  --paper-dot: rgba(198, 93, 59, 0.14);
+  --accent-primary: #c65d3b;
+  --accent-primary-hover: #a74a2d;
+  --accent-soft: #fbe6de;
+}
+
+[data-palette="lavender-dusk"] {
+  --bg-page: #f6f4fa;
+  --bg-surface: #ffffff;
+  --bg-muted: #ebe6f4;
+  --text-primary: #272136;
+  --text-secondary: #5f5578;
+  --border-subtle: #d3c9e5;
+  --border-ink: #3f3160;
+  --ink-shadow: rgba(63, 49, 96, 0.15);
+  --paper-dot: rgba(107, 82, 168, 0.14);
+  --accent-primary: #6b52a8;
+  --accent-primary-hover: #563f8c;
+  --accent-soft: #ebe4fa;
+}
+
+[data-palette="forest-moss"] {
+  --bg-page: #f3f6f1;
+  --bg-surface: #fcfdf9;
+  --bg-muted: #e5ece0;
+  --text-primary: #202b1e;
+  --text-secondary: #50614c;
+  --border-subtle: #c5d2be;
+  --border-ink: #2c4028;
+  --ink-shadow: rgba(44, 64, 40, 0.16);
+  --paper-dot: rgba(66, 107, 56, 0.14);
+  --accent-primary: #426b38;
+  --accent-primary-hover: #33542b;
+  --accent-soft: #e2f0dd;
+}
+
+[data-palette="nordic-slate"] {
+  --bg-page: #f3f5f8;
+  --bg-surface: #ffffff;
+  --bg-muted: #e4e8ef;
+  --text-primary: #1e2633;
+  --text-secondary: #535f73;
+  --border-subtle: #cbd3e0;
+  --border-ink: #2c3a4f;
+  --ink-shadow: rgba(44, 58, 79, 0.15);
+  --paper-dot: rgba(65, 90, 128, 0.14);
+  --accent-primary: #415a80;
+  --accent-primary-hover: #314666;
+  --accent-soft: #e3ebf6;
+}
+
+[data-palette="honey-ochre"] {
+  --bg-page: #fbf8ef;
+  --bg-surface: #fffef9;
+  --bg-muted: #f3ebd3;
+  --text-primary: #302816;
+  --text-secondary: #6a5b3c;
+  --border-subtle: #dfd2ae;
+  --border-ink: #54421a;
+  --ink-shadow: rgba(84, 66, 26, 0.15);
+  --paper-dot: rgba(181, 128, 24, 0.15);
+  --accent-primary: #b58018;
+  --accent-primary-hover: #946710;
+  --accent-soft: #f9eed1;
+}
+
+/* ============================================================================
+ * Pure Dark Mode (OLED #000000 surface hierarchy)
+ * ============================================================================ */
+[data-theme="pure-dark"] {
+  --bg-page: #000000;
+  --bg-surface: #0e0e10;
+  --bg-muted: #1a1a1f;
+  --text-primary: #f4f4f2;
+  --text-secondary: #a7a7b0;
+  --border-subtle: #2c2c34;
+  --border-ink: #50505d;
+  --ink-shadow: rgba(255, 255, 255, 0.12);
+  --paper-dot: rgba(255, 255, 255, 0.12);
+  --accent-soft: rgba(47, 111, 78, 0.24);
+  --danger: #f87171;
+  --warning: #fbbf24;
+}
+
+/* ============================================================================
+ * Aesthetic Mode 1: Hand-drawn (Sketch / Bullet Journal)
+ * - Warm paper dot-grid, organic asymmetric borders, subtle hard ink shadow
+ * - Vietnamese-friendly handwriting font (Playpen Sans -> Mali -> Patrick Hand)
+ * ============================================================================ */
+[data-aesthetic="hand-drawn"] {
+  --font-active: var(--font-sketch), "Playpen Sans", "Mali", "Patrick Hand", cursive, sans-serif;
+  --card-border-width: 1.75px;
+  --card-border-color: var(--border-ink);
+  --card-radius: 22px 14px 20px 16px / 15px 22px 14px 20px;
+  --card-shadow: 3px 3px 0px var(--ink-shadow);
+  --control-radius: 16px 11px 15px 12px / 12px 16px 11px 15px;
+  --control-shadow: 2px 2px 0px var(--ink-shadow);
+  --page-bg-image: radial-gradient(var(--paper-dot) 1.1px, transparent 1.1px);
+  --page-bg-size: 22px 22px;
+}
+
+/* ============================================================================
+ * Aesthetic Mode 2: Basic (Minimalist Flat)
+ * - Clean flat surface, thin straight 1px borders, uniform radius, zero hard shadow
+ * - Modern sans-serif font (Be Vietnam Pro -> Inter)
+ * ============================================================================ */
+[data-aesthetic="basic"] {
+  --font-active: var(--font-clean), "Be Vietnam Pro", "Inter", system-ui, -apple-system, sans-serif;
+  --card-border-width: 1px;
+  --card-border-color: var(--border-subtle);
+  --card-radius: 12px;
+  --card-shadow: none;
+  --control-radius: 10px;
+  --control-shadow: none;
+  --page-bg-image: none;
+  --page-bg-size: auto;
+}
+
+/* ============================================================================
+ * Shared Aesthetic Primitive Classes (used across all 6 Daynook modules)
+ * ============================================================================ */
+.dn-card {
+  background-color: var(--bg-surface);
+  border-style: solid;
+  border-width: var(--card-border-width, 1px);
+  border-color: var(--card-border-color, var(--border-subtle));
+  border-radius: var(--card-radius, 12px);
+  box-shadow: var(--card-shadow, none);
+  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+}
+
+.dn-input {
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  border-style: solid;
+  border-width: var(--card-border-width, 1px);
+  border-color: var(--border-subtle);
+  border-radius: var(--control-radius, 10px);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.dn-input:focus {
+  outline: none;
+  border-color: var(--accent-primary);
+}
+
+.dn-btn {
+  border-style: solid;
+  border-width: var(--card-border-width, 1px);
+  border-color: var(--card-border-color, var(--border-subtle));
+  border-radius: var(--control-radius, 10px);
+  box-shadow: var(--control-shadow, none);
+  transition: transform 100ms ease, box-shadow 100ms ease, background-color 150ms ease;
+}
+
+.dn-btn:active:not(:disabled) {
+  transform: translate(1px, 1px);
+  box-shadow: none;
+}
+
+.dn-btn-primary {
+  background-color: var(--accent-primary);
+  color: #ffffff;
+  border-style: solid;
+  border-width: var(--card-border-width, 1px);
+  border-color: var(--accent-primary);
+  border-radius: var(--control-radius, 10px);
+  box-shadow: var(--control-shadow, none);
+  transition: transform 100ms ease, box-shadow 100ms ease, background-color 150ms ease;
+}
+
+.dn-btn-primary:hover:not(:disabled) {
+  background-color: var(--accent-primary-hover);
+}
+
+.dn-btn-primary:active:not(:disabled) {
+  transform: translate(1px, 1px);
+  box-shadow: none;
+}
