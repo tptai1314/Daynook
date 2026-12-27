@@ -10,7 +10,7 @@ use tracing::Instrument;
 use uuid::Uuid;
 
 use crate::config::ConfigError;
-use crate::presentation::handlers::{auth, goals, plans, today};
+use crate::presentation::handlers::{auth, goals, habits, plans, today};
 use crate::presentation::middleware::auth::{
     build_cors_layer, csrf_guard, AppState, API_VERSION_HEADER_NAME, API_VERSION_VALUE,
     REQUEST_ID_HEADER_NAME,
@@ -128,6 +128,13 @@ pub fn build_router(state: AppState) -> Result<Router, ConfigError> {
             "/goals/{goalId}/steps/{stepId}/push-to-day",
             post(goals::push_step_to_day),
         )
+        // MOD-03: Habit Tracker
+        .route("/habits", get(habits::get_habits_month).post(habits::create_habit))
+        .route(
+            "/habits/{habitId}",
+            patch(habits::update_habit).delete(habits::delete_habit),
+        )
+        .route("/habits/logs/bulk", put(habits::bulk_upsert_habit_logs))
         // MOD-04: Weekly & Yearly Planning
         .route("/plans/weekly", get(plans::get_weekly_plan))
         .route("/plans/weekly/note", put(plans::upsert_weekly_note))

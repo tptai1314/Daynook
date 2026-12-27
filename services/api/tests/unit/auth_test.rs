@@ -14,6 +14,7 @@ use daynook_api::domain::auth::{
 use daynook_api::domain::clock::{Clock, SystemClock};
 use daynook_api::domain::error::DomainError;
 use daynook_api::domain::goal::{Goal, GoalStep, LifeArea};
+use daynook_api::domain::habit::{Habit, HabitLog};
 use daynook_api::domain::planning::{
     WeeklyDayNote, WeeklyPlan, YearlyMonthItem, YearlyMonthSubtask, YearlyPlan,
 };
@@ -22,9 +23,10 @@ use daynook_api::presentation::middleware::auth::AppState;
 use daynook_api::presentation::router::build_router;
 use daynook_api::service::auth_service::{AuthService, AuthSettings};
 use daynook_api::service::goal_service::GoalService;
+use daynook_api::service::habit_service::HabitService;
 use daynook_api::service::plan_service::PlanService;
 use daynook_api::service::ports::{
-    EmailNotifier, GoalRepository, PlanRepository, TaskRepository, UserRepository,
+    EmailNotifier, GoalRepository, HabitRepository, PlanRepository, TaskRepository, UserRepository,
 };
 use daynook_api::service::task_service::TaskService;
 use http_body_util::BodyExt;
@@ -756,6 +758,38 @@ impl PlanRepository for NoopPlanRepo {
     }
 }
 
+struct NoopHabitRepo;
+
+#[async_trait]
+impl HabitRepository for NoopHabitRepo {
+    async fn list_habits(&self, _: Uuid) -> Result<Vec<Habit>, DomainError> {
+        Ok(Vec::new())
+    }
+    async fn find_habit_by_id(&self, _: Uuid, _: Uuid) -> Result<Option<Habit>, DomainError> {
+        Ok(None)
+    }
+    async fn create_habit(&self, h: &Habit) -> Result<Habit, DomainError> {
+        Ok(h.clone())
+    }
+    async fn update_habit(&self, h: &Habit) -> Result<Habit, DomainError> {
+        Ok(h.clone())
+    }
+    async fn soft_delete_habit(&self, _: Uuid, _: Uuid, _: DateTime<Utc>) -> Result<bool, DomainError> {
+        Ok(false)
+    }
+    async fn list_logs_in_range(
+        &self,
+        _: Uuid,
+        _: chrono::NaiveDate,
+        _: chrono::NaiveDate,
+    ) -> Result<Vec<HabitLog>, DomainError> {
+        Ok(Vec::new())
+    }
+    async fn bulk_upsert_logs(&self, _: Uuid, _: &[HabitLog]) -> Result<Vec<HabitLog>, DomainError> {
+        Ok(Vec::new())
+    }
+}
+
 #[tokio::test]
 async fn router_enforces_csrf_guard_and_sets_httponly_auth_cookies() {
     let (service, _, _) = build_test_service();
@@ -781,6 +815,7 @@ async fn router_enforces_csrf_guard_and_sets_httponly_auth_cookies() {
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
     let task_repo = Arc::new(NoopTaskRepo);
     let goal_repo = Arc::new(NoopGoalRepo);
+    let habit_repo = Arc::new(NoopHabitRepo);
     let plan_repo = Arc::new(NoopPlanRepo);
     let state = AppState {
         auth_service: Arc::new(service),
@@ -790,6 +825,10 @@ async fn router_enforces_csrf_guard_and_sets_httponly_auth_cookies() {
         )),
         goal_service: Arc::new(GoalService::with_clock(
             goal_repo.clone(),
+            Arc::clone(&clock),
+        )),
+        habit_service: Arc::new(HabitService::with_clock(
+            habit_repo,
             Arc::clone(&clock),
         )),
         plan_service: Arc::new(PlanService::with_clock(

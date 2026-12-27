@@ -9,6 +9,7 @@ use crate::domain::auth::{
 };
 use crate::domain::error::DomainError;
 use crate::domain::goal::{Goal, GoalStep, LifeArea};
+use crate::domain::habit::{Habit, HabitLog};
 use crate::domain::pagination::{Page, PaginationParams};
 use crate::domain::planning::{
     WeeklyDayNote, WeeklyPlan, YearlyMonthItem, YearlyMonthSubtask, YearlyPlan,
@@ -324,7 +325,41 @@ pub trait GoalRepository: Send + Sync {
 }
 
 /// Port for Tick/Numeric habits and habit logs.
-pub trait HabitRepository: Send + Sync {}
+#[async_trait]
+pub trait HabitRepository: Send + Sync {
+    async fn list_habits(&self, user_id: Uuid) -> Result<Vec<Habit>, DomainError>;
+
+    async fn find_habit_by_id(
+        &self,
+        user_id: Uuid,
+        habit_id: Uuid,
+    ) -> Result<Option<Habit>, DomainError>;
+
+    async fn create_habit(&self, habit: &Habit) -> Result<Habit, DomainError>;
+
+    async fn update_habit(&self, habit: &Habit) -> Result<Habit, DomainError>;
+
+    async fn soft_delete_habit(
+        &self,
+        user_id: Uuid,
+        habit_id: Uuid,
+        deleted_at: DateTime<Utc>,
+    ) -> Result<bool, DomainError>;
+
+    async fn list_logs_in_range(
+        &self,
+        user_id: Uuid,
+        start_date: NaiveDate,
+        end_date: NaiveDate,
+    ) -> Result<Vec<HabitLog>, DomainError>;
+
+    /// Atomically upserts a batch of habit log entries belonging to `user_id`.
+    async fn bulk_upsert_logs(
+        &self,
+        user_id: Uuid,
+        logs: &[HabitLog],
+    ) -> Result<Vec<HabitLog>, DomainError>;
+}
 
 /// Port for weekly & yearly plans, notes, and monthly items.
 #[async_trait]

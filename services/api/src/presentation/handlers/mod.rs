@@ -1,4 +1,5 @@
 pub mod auth;
 pub mod goals;
+pub mod habits;
 pub mod plans;
 pub mod today;

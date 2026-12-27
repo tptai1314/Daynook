@@ -7,11 +7,13 @@ use daynook_api::presentation::middleware::auth::AppState;
 use daynook_api::presentation::router::build_router;
 use daynook_api::repository::notifier::smtp_notifier::SmtpEmailNotifier;
 use daynook_api::repository::postgres::goal_repo::PgGoalRepo;
+use daynook_api::repository::postgres::habit_repo::PgHabitRepo;
 use daynook_api::repository::postgres::plan_repo::PgPlanRepo;
 use daynook_api::repository::postgres::task_repo::PgTaskRepo;
 use daynook_api::repository::postgres::user_repo::PgUserRepo;
 use daynook_api::service::auth_service::{AuthService, AuthSettings};
 use daynook_api::service::goal_service::GoalService;
+use daynook_api::service::habit_service::HabitService;
 use daynook_api::service::plan_service::PlanService;
 use daynook_api::service::task_service::TaskService;
 use sqlx::postgres::PgPoolOptions;
@@ -62,6 +64,7 @@ async fn main() {
     let user_repo = Arc::new(PgUserRepo::new(pool.clone()));
     let task_repo = Arc::new(PgTaskRepo::new(pool.clone()));
     let goal_repo = Arc::new(PgGoalRepo::new(pool.clone()));
+    let habit_repo = Arc::new(PgHabitRepo::new(pool.clone()));
     let plan_repo = Arc::new(PgPlanRepo::new(pool));
     let email_notifier = Arc::new(SmtpEmailNotifier::new(config.smtp.clone()));
     let auth_settings = AuthSettings::from(config.as_ref());
@@ -79,6 +82,10 @@ async fn main() {
         goal_repo.clone(),
         Arc::clone(&clock),
     ));
+    let habit_service = Arc::new(HabitService::with_clock(
+        habit_repo,
+        Arc::clone(&clock),
+    ));
     let plan_service = Arc::new(PlanService::with_clock(
         plan_repo,
         task_repo,
@@ -90,6 +97,7 @@ async fn main() {
         auth_service,
         task_service,
         goal_service,
+        habit_service,
         plan_service,
         clock,
         config: Arc::clone(&config),
