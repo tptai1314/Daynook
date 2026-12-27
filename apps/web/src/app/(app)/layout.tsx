@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 
 import { AestheticToggle } from "@/presentation/shared/AestheticToggle";
+import { PomodoroProvider } from "@/service/pomodoro-context";
 import { useAuth } from "@/service/providers";
 
 const NAV_ITEMS = [
@@ -59,6 +60,7 @@ export default function AuthenticatedAppLayout({
   }
 
   return (
+    <PomodoroProvider>
     <div className="flex min-h-screen flex-col md:flex-row">
       {/* Desktop / Tablet Sidebar */}
       <aside className="hidden w-64 shrink-0 border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-6 md:flex md:flex-col">
@@ -167,5 +169,6 @@ export default function AuthenticatedAppLayout({
         </nav>
       </div>
     </div>
+    </PomodoroProvider>
   );
 }

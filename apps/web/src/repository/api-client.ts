@@ -129,6 +129,53 @@ export interface BulkHabitLogEntry {
   numeric_value: number | null;
 }
 
+export type ForestStage = "seed" | "sprout" | "bloom" | "fruit" | "forest";
+export type FocusStatsRange = "7d" | "30d" | "12m";
+export type FocusSessionStatus = "completed" | "stopped_partial";
+
+export interface CreateFocusSessionPayload {
+  id?: string;
+  task_id?: string | null;
+  goal_id?: string | null;
+  focus_date: string;
+  started_at: string;
+  ended_at: string;
+  planned_seconds: number;
+  actual_seconds: number;
+  status: FocusSessionStatus;
+  mark_linked_completed?: boolean;
+}
+
+export interface FocusSessionResult {
+  session_id: string;
+  today_total_minutes: number;
+  daily_forest_stage: ForestStage;
+}
+
+export interface FocusChartPoint {
+  label: string;
+  minutes: number;
+  stage: ForestStage;
+}
+
+export interface RecentFocusSession {
+  id: string;
+  focus_date: string;
+  started_at: string;
+  actual_seconds: number;
+  status: FocusSessionStatus;
+  linked_title: string | null;
+}
+
+export interface FocusStatsResponse {
+  today_total_minutes: number;
+  daily_forest_stage: ForestStage;
+  focus_streak_days: number;
+  peak_hour_label: string | null;
+  chart_series: FocusChartPoint[];
+  recent_sessions: RecentFocusSession[];
+}
+
 export const CSRF_HEADER_NAME = "X-Requested-With";
 export const CSRF_HEADER_VALUE = "Daynook";
 
@@ -575,6 +622,22 @@ export function createApiClient(options: ApiClientOptions = {}) {
           method: "PUT",
           body: JSON.stringify({ entries }),
         }),
+    },
+    focus: {
+      recordSession: (body: CreateFocusSessionPayload) =>
+        request<FocusSessionResult>("/focus/sessions", {
+          method: "POST",
+          body: JSON.stringify(body),
+        }),
+      getStats: (range: FocusStatsRange, today: string, tz?: string) => {
+        const search = new URLSearchParams({ range, today });
+        if (tz) {
+          search.set("tz", tz);
+        }
+        return request<FocusStatsResponse>(`/focus/stats?${search.toString()}`, {
+          method: "GET",
+        });
+      },
     },
   };
 }
