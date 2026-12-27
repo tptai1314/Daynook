@@ -14,6 +14,34 @@ export type RecurrenceRule = components["schemas"]["RecurrenceRule"];
 export type RecurrenceRuleInput = components["schemas"]["RecurrenceRuleInput"];
 export type UpdateRecurrenceRuleRequest =
   components["schemas"]["UpdateRecurrenceRuleRequest"];
+export type LifeArea = components["schemas"]["LifeArea"];
+export type GoalStep = components["schemas"]["GoalStep"];
+export type GoalDetail = components["schemas"]["GoalDetail"];
+export type CreateGoalRequest = components["schemas"]["CreateGoalRequest"];
+export type UpdateGoalRequest = components["schemas"]["UpdateGoalRequest"];
+export type WeeklyPlanResponse = components["schemas"]["WeeklyPlanResponse"];
+export type YearlyPlanResponse = components["schemas"]["YearlyPlanResponse"];
+
+export interface LifeAreaBalance {
+  life_area_id: string;
+  name: string;
+  goal_count: number;
+  avg_progress_pct: number;
+}
+
+export interface LifeAreasOverviewResponse {
+  areas: LifeArea[];
+  balance: LifeAreaBalance[];
+}
+
+export interface YearlyMonthSubtaskInput {
+  id?: string;
+  title: string;
+  is_completed: boolean;
+}
+
+export type YearlyMonthItem =
+  YearlyPlanResponse["months"][number]["items"][number];
 
 export interface MovedBacklogTask {
   task_id: string;
@@ -301,6 +329,149 @@ export function createApiClient(options: ApiClientOptions = {}) {
             body: JSON.stringify({ content }),
           }
         ),
+    },
+    goals: {
+      listLifeAreas: () =>
+        request<LifeAreasOverviewResponse>("/life-areas", { method: "GET" }),
+      createLifeArea: (body: {
+        name: string;
+        color_token: string;
+        icon: string;
+      }) =>
+        request<LifeArea>("/life-areas", {
+          method: "POST",
+          body: JSON.stringify(body),
+        }),
+      listGoals: (today: string) =>
+        request<GoalDetail[]>(`/goals?today=${encodeURIComponent(today)}`, {
+          method: "GET",
+        }),
+      createGoal: (body: CreateGoalRequest) =>
+        request<GoalDetail>("/goals", {
+          method: "POST",
+          body: JSON.stringify(body),
+        }),
+      updateGoal: (goalId: string, body: UpdateGoalRequest) =>
+        request<GoalDetail>(`/goals/${encodeURIComponent(goalId)}`, {
+          method: "PATCH",
+          body: JSON.stringify(body),
+        }),
+      deleteGoal: (goalId: string) =>
+        request<void>(`/goals/${encodeURIComponent(goalId)}`, {
+          method: "DELETE",
+        }),
+      addStep: (
+        goalId: string,
+        body: { title: string; due_date?: string | null }
+      ) =>
+        request<GoalStep>(`/goals/${encodeURIComponent(goalId)}/steps`, {
+          method: "POST",
+          body: JSON.stringify(body),
+        }),
+      updateStep: (
+        goalId: string,
+        stepId: string,
+        body: {
+          title?: string;
+          due_date?: string | null;
+          is_completed?: boolean;
+        }
+      ) =>
+        request<GoalStep>(
+          `/goals/${encodeURIComponent(goalId)}/steps/${encodeURIComponent(stepId)}`,
+          {
+            method: "PATCH",
+            body: JSON.stringify(body),
+          }
+        ),
+      deleteStep: (goalId: string, stepId: string) =>
+        request<void>(
+          `/goals/${encodeURIComponent(goalId)}/steps/${encodeURIComponent(stepId)}`,
+          { method: "DELETE" }
+        ),
+      pushStepToDay: (
+        goalId: string,
+        stepId: string,
+        scheduledDate: string
+      ) =>
+        request<Task>(
+          `/goals/${encodeURIComponent(goalId)}/steps/${encodeURIComponent(stepId)}/push-to-day`,
+          {
+            method: "POST",
+            body: JSON.stringify({ scheduled_date: scheduledDate }),
+          }
+        ),
+    },
+    plans: {
+      getWeekly: (weekStart: string) =>
+        request<WeeklyPlanResponse>(
+          `/plans/weekly?week_start=${encodeURIComponent(weekStart)}`,
+          { method: "GET" }
+        ),
+      upsertWeeklyNote: (weekStartDate: string, weeklyNote: string) =>
+        request<{ week_start_date: string; weekly_note: string }>(
+          "/plans/weekly/note",
+          {
+            method: "PUT",
+            body: JSON.stringify({
+              week_start_date: weekStartDate,
+              weekly_note: weeklyNote,
+            }),
+          }
+        ),
+      upsertWeeklyDayNote: (date: string, content: string) =>
+        request<{ note_date: string; content: string }>(
+          `/plans/weekly/day-notes/${encodeURIComponent(date)}`,
+          {
+            method: "PUT",
+            body: JSON.stringify({ content }),
+          }
+        ),
+      getYearly: (year: number) =>
+        request<YearlyPlanResponse>(`/plans/yearly/${year}`, { method: "GET" }),
+      upsertYearlyMetadata: (
+        year: number,
+        body: { keyword_of_year?: string; vision?: string }
+      ) =>
+        request<{ year: number; keyword_of_year: string; vision: string }>(
+          `/plans/yearly/${year}`,
+          {
+            method: "PUT",
+            body: JSON.stringify(body),
+          }
+        ),
+      addYearlyMonthItem: (
+        year: number,
+        month: number,
+        body: { title: string; priority?: "high" | "medium" | "normal" }
+      ) =>
+        request<YearlyMonthItem>(
+          `/plans/yearly/${year}/months/${month}/items`,
+          {
+            method: "POST",
+            body: JSON.stringify(body),
+          }
+        ),
+      updateYearlyMonthItem: (
+        itemId: string,
+        body: {
+          title?: string;
+          priority?: "high" | "medium" | "normal";
+          is_completed?: boolean;
+          subtasks?: YearlyMonthSubtaskInput[];
+        }
+      ) =>
+        request<YearlyMonthItem>(
+          `/plans/yearly/items/${encodeURIComponent(itemId)}`,
+          {
+            method: "PATCH",
+            body: JSON.stringify(body),
+          }
+        ),
+      deleteYearlyMonthItem: (itemId: string) =>
+        request<void>(`/plans/yearly/items/${encodeURIComponent(itemId)}`, {
+          method: "DELETE",
+        }),
     },
   };
 }
