@@ -1,0 +1,20 @@
+{
+  "name": "Daynook — Sổ Tay Năng Suất Cá Nhân",
+  "short_name": "Daynook",
+  "description": "Ứng dụng quản lý năng suất cá nhân tất cả trong một: Công việc, Mục tiêu, Thói quen, Kế hoạch Tuần/Năm, Pomodoro & Thống kê.",
+  "lang": "vi",
+  "start_url": "/today",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f7f5ef",
+  "theme_color": "#2f6f4e",
+  "icons": [
+    {
+      "src": "/icons/daynook-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

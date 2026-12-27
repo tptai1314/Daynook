@@ -263,6 +263,68 @@ export interface FeedbackSubmissionResponse {
   created_at: string;
 }
 
+export interface UserPreferencesResponse {
+  aesthetic_mode: "hand-drawn" | "basic";
+  color_palette:
+    | "bamboo-green"
+    | "pastel-blossom"
+    | "minimal-mono"
+    | "warm-latte"
+    | "ocean-mist"
+    | "sunset-clay"
+    | "lavender-dusk"
+    | "forest-moss"
+    | "nordic-slate"
+    | "honey-ochre";
+  theme_mode: "light" | "pure-dark";
+  block_orders: {
+    today: string[];
+    habits: string[];
+    weekly: string[];
+    yearly: string[];
+  };
+  pomodoro_alarm_volume: number;
+  goal_group_by_area: boolean;
+}
+
+export interface UpdatePreferencesPayload {
+  aesthetic_mode?: UserPreferencesResponse["aesthetic_mode"];
+  color_palette?: UserPreferencesResponse["color_palette"];
+  theme_mode?: UserPreferencesResponse["theme_mode"];
+  block_orders?: UserPreferencesResponse["block_orders"];
+  pomodoro_alarm_volume?: number;
+  goal_group_by_area?: boolean;
+}
+
+export interface AudioTrack {
+  id: string;
+  title: string;
+  artist: string;
+  category: "vocals" | "instrumental" | "mix";
+  stream_url: string;
+  duration_seconds: number;
+}
+
+export interface FavoriteAudio {
+  id: string;
+  source_type: "builtin" | "youtube";
+  audio_track_id: string | null;
+  youtube_url: string | null;
+  custom_title: string;
+}
+
+export interface AudioCatalogResponse {
+  tracks: AudioTrack[];
+  favorites: FavoriteAudio[];
+}
+
+export interface CreateFavoriteAudioPayload {
+  source_type: "builtin" | "youtube";
+  audio_track_id?: string | null;
+  youtube_url?: string | null;
+  custom_title: string;
+}
+
 export const CSRF_HEADER_NAME = "X-Requested-With";
 export const CSRF_HEADER_VALUE = "Daynook";
 
@@ -770,6 +832,28 @@ export function createApiClient(options: ApiClientOptions = {}) {
         request<FeedbackSubmissionResponse>("/support/feedback", {
           method: "POST",
           body: JSON.stringify(body),
+        }),
+    },
+    preferences: {
+      get: () =>
+        request<UserPreferencesResponse>("/preferences", { method: "GET" }),
+      update: (body: UpdatePreferencesPayload) =>
+        request<UserPreferencesResponse>("/preferences", {
+          method: "PATCH",
+          body: JSON.stringify(body),
+        }),
+    },
+    audio: {
+      getCatalog: () =>
+        request<AudioCatalogResponse>("/audio/tracks", { method: "GET" }),
+      addFavorite: (body: CreateFavoriteAudioPayload) =>
+        request<FavoriteAudio>("/audio/favorites", {
+          method: "POST",
+          body: JSON.stringify(body),
+        }),
+      deleteFavorite: (favoriteId: string) =>
+        request<void>(`/audio/favorites/${encodeURIComponent(favoriteId)}`, {
+          method: "DELETE",
         }),
     },
   };

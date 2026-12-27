@@ -9,6 +9,7 @@ import {
   ChevronLeft,
   ChevronRight,
   History,
+  LayoutGrid,
   RotateCcw,
   X,
 } from "lucide-react";
@@ -19,6 +20,7 @@ import {
   selectUpNextTask,
   shiftIsoDate,
 } from "@/domain/task";
+import { BlockReorderModal } from "@/presentation/shared/BlockReorderModal";
 import {
   ErrorStateCard,
   TodaySkeleton,
@@ -37,6 +39,7 @@ import {
   requestBrowserNotificationPermission,
   useTaskReminders,
 } from "@/service/reminder-scheduler";
+import { useTheme } from "@/service/theme-provider";
 import { useUndoToast } from "@/service/undo-toast";
 
 function recomputeTodaySummary(
@@ -418,6 +421,8 @@ export default function TodayPage() {
   const isActualToday = selectedDate === getLocalDateIso();
   const completionPct = todayView?.completion_pct ?? 0;
   const overdueCount = todayView?.overdue_backlog_count ?? 0;
+  const { blockOrders } = useTheme();
+  const [reorderOpen, setReorderOpen] = useState(false);
 
   return (
     <div className="space-y-5">
@@ -484,6 +489,15 @@ export default function TodayPage() {
               Việc còn tồn ({overdueCount})
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={() => setReorderOpen(true)}
+            className="dn-btn inline-flex items-center gap-1.5 bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-secondary)]"
+          >
+            <LayoutGrid className="h-3.5 w-3.5" />
+            Sắp xếp khối
+          </button>
 
           <button
             type="button"
@@ -577,35 +591,75 @@ export default function TodayPage() {
       {isLoading ? (
         <TodaySkeleton />
       ) : (
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-          <div className="lg:col-span-2">
-            <TaskList
-              date={selectedDate}
-              tasks={tasks}
-              upNextTask={todayView?.up_next_task ?? null}
-              recurrenceRules={recurrenceRules}
-              onCreateTask={handleCreateTask}
-              onUpdateTask={handleUpdateTask}
-              onDeleteTask={handleDeleteTask}
-              onDuplicateTask={handleDuplicateTask}
-              onReorderGroup={handleReorderGroup}
-              onAddSubtask={handleAddSubtask}
-              onToggleSubtask={handleToggleSubtask}
-              onDeleteSubtask={handleDeleteSubtask}
-              onUpdateRecurrenceRule={handleUpdateRecurrenceRule}
-              onStopRecurrenceRule={handleStopRecurrenceRule}
-            />
-          </div>
-
-          <div className="lg:col-span-1">
-            <DailyNoteCard
-              date={selectedDate}
-              initialContent={todayView?.daily_note ?? ""}
-              onSave={handleSaveDailyNote}
-            />
-          </div>
+        <div className="space-y-5">
+          {blockOrders.today.map((blockId) => {
+            if (blockId === "up_next") {
+              if (!todayView?.up_next_task) return null;
+              return (
+                <section
+                  key="up_next"
+                  className="dn-card flex items-center justify-between gap-3 border-[var(--accent-primary)]/40 bg-[var(--accent-soft)]/60 px-4 py-3 text-xs"
+                >
+                  <div>
+                    <span className="font-bold text-[var(--accent-primary)] uppercase">
+                      Việc kế tiếp
+                    </span>
+                    <p className="mt-0.5 text-sm font-bold text-[var(--text-primary)]">
+                      {todayView.up_next_task.title}
+                    </p>
+                  </div>
+                  {todayView.up_next_task.due_time && (
+                    <span className="rounded-lg bg-[var(--bg-surface)] px-2.5 py-1 font-mono font-bold text-[var(--accent-primary)]">
+                      {todayView.up_next_task.due_time.slice(0, 5)}
+                    </span>
+                  )}
+                </section>
+              );
+            }
+            if (blockId === "tasks") {
+              return (
+                <div key="tasks">
+                  <TaskList
+                    date={selectedDate}
+                    tasks={tasks}
+                    upNextTask={todayView?.up_next_task ?? null}
+                    recurrenceRules={recurrenceRules}
+                    onCreateTask={handleCreateTask}
+                    onUpdateTask={handleUpdateTask}
+                    onDeleteTask={handleDeleteTask}
+                    onDuplicateTask={handleDuplicateTask}
+                    onReorderGroup={handleReorderGroup}
+                    onAddSubtask={handleAddSubtask}
+                    onToggleSubtask={handleToggleSubtask}
+                    onDeleteSubtask={handleDeleteSubtask}
+                    onUpdateRecurrenceRule={handleUpdateRecurrenceRule}
+                    onStopRecurrenceRule={handleStopRecurrenceRule}
+                  />
+                </div>
+              );
+            }
+            if (blockId === "daily_note") {
+              return (
+                <div key="daily_note">
+                  <DailyNoteCard
+                    date={selectedDate}
+                    initialContent={todayView?.daily_note ?? ""}
+                    onSave={handleSaveDailyNote}
+                  />
+                </div>
+              );
+            }
+            return null;
+          })}
         </div>
       )}
+
+      <BlockReorderModal
+        screen="today"
+        screenTitle="Hôm nay"
+        open={reorderOpen}
+        onClose={() => setReorderOpen(false)}
+      />
 
       {/* 8–10s Undo Toast */}
       {activeToast && (

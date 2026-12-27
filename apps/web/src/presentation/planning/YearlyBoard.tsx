@@ -18,6 +18,7 @@ import type {
 
 export interface YearlyBoardProps {
   plan: YearlyPlanResponse;
+  blockOrder?: string[];
   onSaveMetadata: (keyword: string, vision: string) => Promise<void>;
   onAddMonthItem: (
     month: number,
@@ -48,6 +49,7 @@ const PRIORITY_LABEL: Record<"high" | "medium" | "normal", string> = {
 
 export function YearlyBoard({
   plan,
+  blockOrder = ["vision", "ring", "months"],
   onSaveMetadata,
   onAddMonthItem,
   onUpdateMonthItem,
@@ -95,122 +97,144 @@ export function YearlyBoard({
 
   return (
     <div className="space-y-5">
-      {/* Keyword of the Year, Vision & Overall Annual Progress Ring */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <form
-          onSubmit={handleSaveMeta}
-          className="dn-card space-y-3 p-5 lg:col-span-2"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="flex items-center gap-1.5 text-sm font-bold">
-              <Sparkles className="h-4 w-4 text-[var(--accent-primary)]" />
-              Từ khóa của năm & Tầm nhìn {plan.year}
-            </h2>
-            <button
-              type="submit"
-              disabled={
-                savingMeta ||
-                (keyword === plan.keyword_of_year && vision === plan.vision)
-              }
-              className="dn-btn-primary inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold disabled:opacity-50"
+      {blockOrder.map((blockId) => {
+        if (blockId === "vision") {
+          return (
+            <form
+              key="vision"
+              onSubmit={handleSaveMeta}
+              className="dn-card space-y-3 p-5"
             >
-              <Save className="h-3.5 w-3.5" />
-              {savingMeta ? "Đang lưu..." : "Lưu tầm nhìn"}
-            </button>
-          </div>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="flex items-center gap-1.5 text-sm font-bold">
+                  <Sparkles className="h-4 w-4 text-[var(--accent-primary)]" />
+                  Từ khóa của năm & Tầm nhìn {plan.year}
+                </h2>
+                <button
+                  type="submit"
+                  disabled={
+                    savingMeta ||
+                    (keyword === plan.keyword_of_year && vision === plan.vision)
+                  }
+                  className="dn-btn-primary inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold disabled:opacity-50"
+                >
+                  <Save className="h-3.5 w-3.5" />
+                  {savingMeta ? "Đang lưu..." : "Lưu tầm nhìn"}
+                </button>
+              </div>
 
-          <div>
-            <label
-              htmlFor="yearly-keyword"
-              className="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
+              <div>
+                <label
+                  htmlFor="yearly-keyword"
+                  className="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
+                >
+                  Từ khóa chủ đạo của năm (Keyword of the Year)
+                </label>
+                <input
+                  id="yearly-keyword"
+                  type="text"
+                  maxLength={120}
+                  value={keyword}
+                  onChange={(e) => setKeyword(e.target.value)}
+                  placeholder="Ví dụ: Bền bỉ · Tối giản · Bứt phá"
+                  className="dn-input w-full px-3 py-2 text-sm font-semibold"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="yearly-vision"
+                  className="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
+                >
+                  Tầm nhìn & Định hướng năm {plan.year}
+                </label>
+                <textarea
+                  id="yearly-vision"
+                  rows={3}
+                  maxLength={5000}
+                  value={vision}
+                  onChange={(e) => setVision(e.target.value)}
+                  placeholder="Cuối năm nay, bạn muốn nhìn lại và tự hào về những điều gì?"
+                  className="dn-input w-full resize-y p-3 text-sm"
+                />
+              </div>
+
+              {metaError && (
+                <p role="alert" className="text-xs text-[var(--danger)]">
+                  {metaError}
+                </p>
+              )}
+            </form>
+          );
+        }
+
+        if (blockId === "ring") {
+          return (
+            <section
+              key="ring"
+              className="dn-card flex flex-col items-center justify-center gap-2 p-5 text-center sm:flex-row sm:justify-start sm:gap-6 sm:text-left"
             >
-              Từ khóa chủ đạo của năm (Keyword of the Year)
-            </label>
-            <input
-              id="yearly-keyword"
-              type="text"
-              maxLength={120}
-              value={keyword}
-              onChange={(e) => setKeyword(e.target.value)}
-              placeholder="Ví dụ: Bền bỉ · Tối giản · Bứt phá"
-              className="dn-input w-full px-3 py-2 text-sm font-semibold"
-            />
-          </div>
+              <div className="relative flex h-28 w-28 shrink-0 items-center justify-center">
+                <svg className="h-28 w-28 -rotate-90" viewBox="0 0 100 100">
+                  <circle
+                    cx="50"
+                    cy="50"
+                    r={radius}
+                    stroke="var(--bg-muted)"
+                    strokeWidth="9"
+                    fill="none"
+                  />
+                  <circle
+                    cx="50"
+                    cy="50"
+                    r={radius}
+                    stroke="var(--accent-primary)"
+                    strokeWidth="9"
+                    strokeLinecap="round"
+                    fill="none"
+                    strokeDasharray={circumference}
+                    strokeDashoffset={strokeDashoffset}
+                    className="transition-all duration-300"
+                  />
+                </svg>
+                <span className="absolute text-xl font-bold text-[var(--accent-primary)]">
+                  {plan.annual_progress_pct}%
+                </span>
+              </div>
+              <div>
+                <h3 className="text-sm font-bold">
+                  Tiến độ tổng thể năm {plan.year}
+                </h3>
+                <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                  Tổng hợp tự động từ danh sách 12 tháng và toàn bộ Mục tiêu có
+                  hạn trong năm.
+                </p>
+              </div>
+            </section>
+          );
+        }
 
-          <div>
-            <label
-              htmlFor="yearly-vision"
-              className="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
+        if (blockId === "months") {
+          return (
+            <div
+              key="months"
+              className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
             >
-              Tầm nhìn & Định hướng năm {plan.year}
-            </label>
-            <textarea
-              id="yearly-vision"
-              rows={3}
-              maxLength={5000}
-              value={vision}
-              onChange={(e) => setVision(e.target.value)}
-              placeholder="Cuối năm nay, bạn muốn nhìn lại và tự hào về những điều gì?"
-              className="dn-input w-full resize-y p-3 text-sm"
-            />
-          </div>
+              {plan.months.map((bucket) => (
+                <MonthBucketCard
+                  key={bucket.month}
+                  bucket={bucket}
+                  onAddMonthItem={onAddMonthItem}
+                  onUpdateMonthItem={onUpdateMonthItem}
+                  onRequestDelete={(item) => setConfirmDeleteItem(item)}
+                />
+              ))}
+            </div>
+          );
+        }
 
-          {metaError && (
-            <p role="alert" className="text-xs text-[var(--danger)]">
-              {metaError}
-            </p>
-          )}
-        </form>
-
-        {/* Annual Progress Ring */}
-        <section className="dn-card flex flex-col items-center justify-center gap-2 p-5 text-center">
-          <div className="relative flex h-28 w-28 items-center justify-center">
-            <svg className="h-28 w-28 -rotate-90" viewBox="0 0 100 100">
-              <circle
-                cx="50"
-                cy="50"
-                r={radius}
-                stroke="var(--bg-muted)"
-                strokeWidth="9"
-                fill="none"
-              />
-              <circle
-                cx="50"
-                cy="50"
-                r={radius}
-                stroke="var(--accent-primary)"
-                strokeWidth="9"
-                strokeLinecap="round"
-                fill="none"
-                strokeDasharray={circumference}
-                strokeDashoffset={strokeDashoffset}
-                className="transition-all duration-300"
-              />
-            </svg>
-            <span className="absolute text-xl font-bold text-[var(--accent-primary)]">
-              {plan.annual_progress_pct}%
-            </span>
-          </div>
-          <h3 className="text-sm font-bold">Tiến độ tổng thể năm {plan.year}</h3>
-          <p className="text-xs text-[var(--text-secondary)]">
-            Tổng hợp tự động từ danh sách 12 tháng và toàn bộ Mục tiêu có hạn
-            trong năm.
-          </p>
-        </section>
-      </div>
-
-      {/* 12 Monthly Lists Grid */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {plan.months.map((bucket) => (
-          <MonthBucketCard
-            key={bucket.month}
-            bucket={bucket}
-            onAddMonthItem={onAddMonthItem}
-            onUpdateMonthItem={onUpdateMonthItem}
-            onRequestDelete={(item) => setConfirmDeleteItem(item)}
-          />
-        ))}
-      </div>
+        return null;
+      })}
 
       <ConfirmDialog
         open={confirmDeleteItem !== null}

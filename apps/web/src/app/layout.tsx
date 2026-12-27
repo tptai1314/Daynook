@@ -22,6 +22,12 @@ export const metadata: Metadata = {
   title: "Daynook — Sổ Tay Năng Suất Cá Nhân Tất Cả Trong Một",
   description:
     "Quản lý công việc hằng ngày, mục tiêu, thói quen, kế hoạch tuần/năm, tập trung sâu Pomodoro và thống kê năng suất trên một không gian sổ tay tinh gọn.",
+  manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "Daynook",
+  },
 };
 
 export default function RootLayout({

@@ -2,9 +2,10 @@
 
 import React, { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarRange, ChevronLeft, ChevronRight } from "lucide-react";
+import { CalendarRange, ChevronLeft, ChevronRight, LayoutGrid } from "lucide-react";
 
 import { YearlyBoard } from "@/presentation/planning/YearlyBoard";
+import { BlockReorderModal } from "@/presentation/shared/BlockReorderModal";
 import {
   ErrorStateCard,
   TodaySkeleton,
@@ -13,8 +14,11 @@ import {
   apiClient,
   type YearlyMonthSubtaskInput,
 } from "@/repository/api-client";
+import { useTheme } from "@/service/theme-provider";
 
 export default function YearlyPlanPage() {
+  const { blockOrders } = useTheme();
+  const [reorderOpen, setReorderOpen] = useState(false);
   const queryClient = useQueryClient();
   const currentYear = new Date().getFullYear();
   const [year, setYear] = useState<number>(currentYear);
@@ -83,6 +87,14 @@ export default function YearlyPlanPage() {
         <div className="flex items-center gap-1.5">
           <button
             type="button"
+            onClick={() => setReorderOpen(true)}
+            className="dn-btn mr-1 inline-flex items-center gap-1.5 bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-secondary)]"
+          >
+            <LayoutGrid className="h-3.5 w-3.5" />
+            Sắp xếp khối
+          </button>
+          <button
+            type="button"
             aria-label="Năm trước"
             onClick={() => setYear((y) => Math.max(2000, y - 1))}
             className="dn-btn bg-[var(--bg-surface)] p-1.5"
@@ -120,12 +132,20 @@ export default function YearlyPlanPage() {
       ) : (
         <YearlyBoard
           plan={plan}
+          blockOrder={blockOrders.yearly}
           onSaveMetadata={handleSaveMetadata}
           onAddMonthItem={handleAddMonthItem}
           onUpdateMonthItem={handleUpdateMonthItem}
           onDeleteMonthItem={handleDeleteMonthItem}
         />
       )}
+
+      <BlockReorderModal
+        screen="yearly"
+        screenTitle="Kế hoạch năm"
+        open={reorderOpen}
+        onClose={() => setReorderOpen(false)}
+      />
     </div>
   );
 }

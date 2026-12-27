@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Flame,
+  LayoutGrid,
   Plus,
   RotateCcw,
   TrendingUp,
@@ -28,6 +29,7 @@ import {
 import { getLocalDateIso } from "@/domain/task";
 import { HabitCharts } from "@/presentation/habits/HabitCharts";
 import { HabitGrid } from "@/presentation/habits/HabitGrid";
+import { BlockReorderModal } from "@/presentation/shared/BlockReorderModal";
 import {
   EmptyStateCard,
   ErrorStateCard,
@@ -38,6 +40,7 @@ import {
   type Habit,
   type HabitMonthResponse,
 } from "@/repository/api-client";
+import { useTheme } from "@/service/theme-provider";
 
 interface UndoBannerState {
   message: string;
@@ -45,6 +48,8 @@ interface UndoBannerState {
 }
 
 export default function HabitsPage() {
+  const { blockOrders } = useTheme();
+  const [reorderOpen, setReorderOpen] = useState(false);
   const [month, setMonth] = useState<string>(() => getCurrentYearMonthIso());
   const [data, setData] = useState<HabitMonthResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -289,6 +294,15 @@ export default function HabitsPage() {
 
           <button
             type="button"
+            onClick={() => setReorderOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--bg-muted)] hover:text-[var(--text-primary)]"
+          >
+            <LayoutGrid className="h-3.5 w-3.5" />
+            Sắp xếp khối
+          </button>
+
+          <button
+            type="button"
             onClick={openCreateModal}
             className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent-primary)] px-4 py-2 text-sm font-semibold text-white transition hover:opacity-90"
           >
@@ -297,56 +311,6 @@ export default function HabitsPage() {
           </button>
         </div>
       </header>
-
-      {/* Monthly KPI Summary */}
-      {data && (
-        <section
-          aria-label="Chỉ số thói quen trong tháng"
-          className="grid grid-cols-1 gap-3 sm:grid-cols-3"
-        >
-          <div className="dn-card flex items-center gap-3 p-4">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent-primary)]">
-              <TrendingUp className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="text-xs text-[var(--text-secondary)]">
-                Tỷ lệ hoàn thành công bằng
-              </p>
-              <p className="text-xl font-bold text-[var(--text-primary)] tabular-nums">
-                {formatFairPct(data.summary.overall_completion_pct)}
-              </p>
-            </div>
-          </div>
-
-          <div className="dn-card flex items-center gap-3 p-4">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-[var(--warning)]">
-              <Flame className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="text-xs text-[var(--text-secondary)]">
-                Chuỗi ngày dài nhất
-              </p>
-              <p className="text-xl font-bold text-[var(--text-primary)] tabular-nums">
-                {data.summary.longest_streak} ngày
-              </p>
-            </div>
-          </div>
-
-          <div className="dn-card flex items-center gap-3 p-4">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-muted)] text-[var(--accent-primary)]">
-              <Award className="h-5 w-5" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-xs text-[var(--text-secondary)]">
-                Thói quen duy trì đều nhất
-              </p>
-              <p className="truncate text-base font-bold text-[var(--text-primary)]">
-                {data.summary.most_consistent_habit_name ?? "Chưa có dữ liệu"}
-              </p>
-            </div>
-          </div>
-        </section>
-      )}
 
       {/* Main Content */}
       {isLoading && <TodaySkeleton />}
@@ -378,17 +342,92 @@ export default function HabitsPage() {
       )}
 
       {!isLoading && !error && data && data.habits.length > 0 && (
-        <>
-          <HabitGrid
-            month={data.month}
-            habits={data.habits}
-            onBulkUpdateLogs={handleBulkUpdateLogs}
-            onEditHabit={openEditModal}
-            onDeleteHabit={handleDeleteHabit}
-          />
-          <HabitCharts month={data.month} habits={data.habits} />
-        </>
+        <div className="space-y-6">
+          {blockOrders.habits.map((blockId) => {
+            if (blockId === "summary") {
+              return (
+                <section
+                  key="summary"
+                  aria-label="Chỉ số thói quen trong tháng"
+                  className="grid grid-cols-1 gap-3 sm:grid-cols-3"
+                >
+                  <div className="dn-card flex items-center gap-3 p-4">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent-primary)]">
+                      <TrendingUp className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <p className="text-xs text-[var(--text-secondary)]">
+                        Tỷ lệ hoàn thành công bằng
+                      </p>
+                      <p className="text-xl font-bold text-[var(--text-primary)] tabular-nums">
+                        {formatFairPct(data.summary.overall_completion_pct)}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="dn-card flex items-center gap-3 p-4">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-[var(--warning)]">
+                      <Flame className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <p className="text-xs text-[var(--text-secondary)]">
+                        Chuỗi ngày dài nhất
+                      </p>
+                      <p className="text-xl font-bold text-[var(--text-primary)] tabular-nums">
+                        {data.summary.longest_streak} ngày
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="dn-card flex items-center gap-3 p-4">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-muted)] text-[var(--accent-primary)]">
+                      <Award className="h-5 w-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs text-[var(--text-secondary)]">
+                        Thói quen duy trì đều nhất
+                      </p>
+                      <p className="truncate text-base font-bold text-[var(--text-primary)]">
+                        {data.summary.most_consistent_habit_name ??
+                          "Chưa có dữ liệu"}
+                      </p>
+                    </div>
+                  </div>
+                </section>
+              );
+            }
+            if (blockId === "grid") {
+              return (
+                <HabitGrid
+                  key="grid"
+                  month={data.month}
+                  habits={data.habits}
+                  onBulkUpdateLogs={handleBulkUpdateLogs}
+                  onEditHabit={openEditModal}
+                  onDeleteHabit={handleDeleteHabit}
+                />
+              );
+            }
+            if (blockId === "charts") {
+              return (
+                <HabitCharts
+                  key="charts"
+                  month={data.month}
+                  habits={data.habits}
+                />
+              );
+            }
+            return null;
+          })}
+        </div>
       )}
+
+      <BlockReorderModal
+        screen="habits"
+        screenTitle="Theo dõi thói quen"
+        open={reorderOpen}
+        onClose={() => setReorderOpen(false)}
+      />
 
       {/* 9-second Undo Toast Banner */}
       {undoBanner && (

@@ -2,18 +2,22 @@
 
 import React, { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, LayoutGrid } from "lucide-react";
 
 import { getMondayOfWeek } from "@/domain/goals-planning";
 import { getLocalDateIso, shiftIsoDate } from "@/domain/task";
 import { WeeklyBoard } from "@/presentation/planning/WeeklyBoard";
+import { BlockReorderModal } from "@/presentation/shared/BlockReorderModal";
 import {
   ErrorStateCard,
   TodaySkeleton,
 } from "@/presentation/shared/FeedbackStates";
 import { apiClient, type Task } from "@/repository/api-client";
+import { useTheme } from "@/service/theme-provider";
 
 export default function WeeklyPlanPage() {
+  const { blockOrders } = useTheme();
+  const [reorderOpen, setReorderOpen] = useState(false);
   const queryClient = useQueryClient();
   const currentMonday = getMondayOfWeek(getLocalDateIso());
   const [weekStart, setWeekStart] = useState<string>(currentMonday);
@@ -77,6 +81,14 @@ export default function WeeklyPlanPage() {
         <div className="flex items-center gap-1.5">
           <button
             type="button"
+            onClick={() => setReorderOpen(true)}
+            className="dn-btn mr-1 inline-flex items-center gap-1.5 bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-secondary)]"
+          >
+            <LayoutGrid className="h-3.5 w-3.5" />
+            Sắp xếp khối
+          </button>
+          <button
+            type="button"
             aria-label="Tuần trước"
             onClick={() => setWeekStart((w) => shiftIsoDate(w, -7))}
             className="dn-btn bg-[var(--bg-surface)] p-1.5"
@@ -120,12 +132,20 @@ export default function WeeklyPlanPage() {
       ) : (
         <WeeklyBoard
           plan={plan}
+          blockOrder={blockOrders.weekly}
           onAddInlineTask={handleAddInlineTask}
           onToggleTask={handleToggleTask}
           onSaveWeeklyNote={handleSaveWeeklyNote}
           onSaveDayNote={handleSaveDayNote}
         />
       )}
+
+      <BlockReorderModal
+        screen="weekly"
+        screenTitle="Kế hoạch tuần"
+        open={reorderOpen}
+        onClose={() => setReorderOpen(false)}
+      />
     </div>
   );
 }

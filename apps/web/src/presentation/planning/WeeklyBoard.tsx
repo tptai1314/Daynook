@@ -23,6 +23,7 @@ import type { Task, WeeklyPlanResponse } from "@/repository/api-client";
 
 export interface WeeklyBoardProps {
   plan: WeeklyPlanResponse;
+  blockOrder?: string[];
   onAddInlineTask: (scheduledDate: string, title: string) => Promise<void>;
   onToggleTask: (task: Task, isCompleted: boolean) => Promise<void>;
   onSaveWeeklyNote: (note: string) => Promise<void>;
@@ -31,6 +32,7 @@ export interface WeeklyBoardProps {
 
 export function WeeklyBoard({
   plan,
+  blockOrder = ["header", "days", "progress"],
   onAddInlineTask,
   onToggleTask,
   onSaveWeeklyNote,
@@ -73,94 +75,112 @@ export function WeeklyBoard({
 
   return (
     <div className="space-y-5">
-      {/* Weekly Note + Week-over-Week Progress Commentary & Chart */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <section className="dn-card flex flex-col gap-3 p-5">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold">Ghi chú trọng tâm cả tuần</h2>
-            <button
-              type="button"
-              disabled={savingWeeklyNote || weeklyNote === plan.weekly_note}
-              onClick={() => void handleSaveWeeklyNote()}
-              className="dn-btn inline-flex items-center gap-1.5 bg-[var(--bg-surface)] px-2.5 py-1 text-xs font-semibold disabled:opacity-50"
+      {blockOrder.map((blockId) => {
+        if (blockId === "header") {
+          return (
+            <section key="header" className="dn-card flex flex-col gap-3 p-5">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-bold">Ghi chú trọng tâm cả tuần</h2>
+                <button
+                  type="button"
+                  disabled={savingWeeklyNote || weeklyNote === plan.weekly_note}
+                  onClick={() => void handleSaveWeeklyNote()}
+                  className="dn-btn inline-flex items-center gap-1.5 bg-[var(--bg-surface)] px-2.5 py-1 text-xs font-semibold disabled:opacity-50"
+                >
+                  <Save className="h-3.5 w-3.5" />
+                  {savingWeeklyNote ? "Đang lưu..." : "Lưu ghi chú"}
+                </button>
+              </div>
+              <textarea
+                aria-label="Ghi chú tuần"
+                rows={4}
+                value={weeklyNote}
+                onChange={(e) => setWeeklyNote(e.target.value)}
+                placeholder="Đặt mục tiêu ưu tiên số 1 cho tuần này..."
+                className="dn-input w-full resize-y p-3 text-sm"
+              />
+              {weeklyNoteError && (
+                <p role="alert" className="text-xs text-[var(--danger)]">
+                  {weeklyNoteError}
+                </p>
+              )}
+            </section>
+          );
+        }
+
+        if (blockId === "progress") {
+          return (
+            <section
+              key="progress"
+              className="dn-card flex flex-col justify-between gap-3 p-5"
             >
-              <Save className="h-3.5 w-3.5" />
-              {savingWeeklyNote ? "Đang lưu..." : "Lưu ghi chú"}
-            </button>
-          </div>
-          <textarea
-            aria-label="Ghi chú tuần"
-            rows={4}
-            value={weeklyNote}
-            onChange={(e) => setWeeklyNote(e.target.value)}
-            placeholder="Đặt mục tiêu ưu tiên số 1 cho tuần này..."
-            className="dn-input w-full resize-y p-3 text-sm"
-          />
-          {weeklyNoteError && (
-            <p role="alert" className="text-xs text-[var(--danger)]">
-              {weeklyNoteError}
-            </p>
-          )}
-        </section>
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="flex items-center gap-1.5 text-sm font-bold">
+                    <TrendingUp className="h-4 w-4 text-[var(--accent-primary)]" />
+                    Tiến độ 7 ngày & So sánh tuần trước
+                  </h2>
+                  <span className="text-xs font-bold text-[var(--accent-primary)]">
+                    Tuần này: {plan.current_week_completion_pct}% · Tuần trước:{" "}
+                    {plan.previous_week_completion_pct}%
+                  </span>
+                </div>
+                <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                  {plan.comparison_commentary}
+                </p>
+              </div>
 
-        <section className="dn-card flex flex-col justify-between gap-3 p-5">
-          <div>
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="flex items-center gap-1.5 text-sm font-bold">
-                <TrendingUp className="h-4 w-4 text-[var(--accent-primary)]" />
-                Tiến độ 7 ngày & So sánh tuần trước
-              </h2>
-              <span className="text-xs font-bold text-[var(--accent-primary)]">
-                Tuần này: {plan.current_week_completion_pct}% · Tuần trước:{" "}
-                {plan.previous_week_completion_pct}%
-              </span>
+              <div className="h-32 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={chartData}
+                    margin={{ top: 6, right: 8, left: -24, bottom: 0 }}
+                  >
+                    <XAxis
+                      dataKey="label"
+                      tick={{ fontSize: 11, fill: "var(--text-secondary)" }}
+                    />
+                    <YAxis
+                      domain={[0, 100]}
+                      tick={{ fontSize: 10, fill: "var(--text-secondary)" }}
+                    />
+                    <Tooltip
+                      formatter={(v: number | string) => [`${v}%`, "Hoàn thành"]}
+                    />
+                    <Bar
+                      dataKey="completion_pct"
+                      fill="var(--accent-primary)"
+                      radius={[5, 5, 0, 0]}
+                    />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </section>
+          );
+        }
+
+        if (blockId === "days") {
+          return (
+            <div
+              key="days"
+              className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4"
+            >
+              {plan.days.map((day) => (
+                <WeeklyDayCardItem
+                  key={day.date}
+                  day={day}
+                  isToday={day.date === todayIso}
+                  onAddInlineTask={onAddInlineTask}
+                  onToggleTask={onToggleTask}
+                  onSaveDayNote={onSaveDayNote}
+                />
+              ))}
             </div>
-            <p className="mt-1 text-xs text-[var(--text-secondary)]">
-              {plan.comparison_commentary}
-            </p>
-          </div>
+          );
+        }
 
-          <div className="h-32 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={chartData}
-                margin={{ top: 6, right: 8, left: -24, bottom: 0 }}
-              >
-                <XAxis
-                  dataKey="label"
-                  tick={{ fontSize: 11, fill: "var(--text-secondary)" }}
-                />
-                <YAxis
-                  domain={[0, 100]}
-                  tick={{ fontSize: 10, fill: "var(--text-secondary)" }}
-                />
-                <Tooltip
-                  formatter={(v: number | string) => [`${v}%`, "Hoàn thành"]}
-                />
-                <Bar
-                  dataKey="completion_pct"
-                  fill="var(--accent-primary)"
-                  radius={[5, 5, 0, 0]}
-                />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </section>
-      </div>
-
-      {/* 7-Day Cards on One Screen (Mon..Sun) */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
-        {plan.days.map((day) => (
-          <WeeklyDayCardItem
-            key={day.date}
-            day={day}
-            isToday={day.date === todayIso}
-            onAddInlineTask={onAddInlineTask}
-            onToggleTask={onToggleTask}
-            onSaveDayNote={onSaveDayNote}
-          />
-        ))}
-      </div>
+        return null;
+      })}
     </div>
   );
 }
