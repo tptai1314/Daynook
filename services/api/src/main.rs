@@ -6,17 +6,23 @@ use daynook_api::domain::clock::{Clock, SystemClock};
 use daynook_api::presentation::middleware::auth::AppState;
 use daynook_api::presentation::router::build_router;
 use daynook_api::repository::notifier::smtp_notifier::SmtpEmailNotifier;
+use daynook_api::repository::notifier::webhook_notifier::WebhookFeedbackNotifier;
 use daynook_api::repository::postgres::focus_repo::PgFocusRepo;
 use daynook_api::repository::postgres::goal_repo::PgGoalRepo;
 use daynook_api::repository::postgres::habit_repo::PgHabitRepo;
 use daynook_api::repository::postgres::plan_repo::PgPlanRepo;
+use daynook_api::repository::postgres::sync_analytics_repo::PgSyncAnalyticsRepo;
 use daynook_api::repository::postgres::task_repo::PgTaskRepo;
 use daynook_api::repository::postgres::user_repo::PgUserRepo;
+use daynook_api::service::analytics_service::AnalyticsService;
 use daynook_api::service::auth_service::{AuthService, AuthSettings};
+use daynook_api::service::export_service::ExportService;
 use daynook_api::service::focus_service::FocusService;
 use daynook_api::service::goal_service::GoalService;
 use daynook_api::service::habit_service::HabitService;
 use daynook_api::service::plan_service::PlanService;
+use daynook_api::service::support_service::SupportService;
+use daynook_api::service::sync_service::SyncService;
 use daynook_api::service::task_service::TaskService;
 use sqlx::postgres::PgPoolOptions;
 use tokio::net::TcpListener;
@@ -68,8 +74,12 @@ async fn main() {
     let goal_repo = Arc::new(PgGoalRepo::new(pool.clone()));
     let habit_repo = Arc::new(PgHabitRepo::new(pool.clone()));
     let plan_repo = Arc::new(PgPlanRepo::new(pool.clone()));
-    let focus_repo = Arc::new(PgFocusRepo::new(pool));
+    let focus_repo = Arc::new(PgFocusRepo::new(pool.clone()));
+    let sync_analytics_repo = Arc::new(PgSyncAnalyticsRepo::new(pool));
     let email_notifier = Arc::new(SmtpEmailNotifier::new(config.smtp.clone()));
+    let webhook_notifier = Arc::new(WebhookFeedbackNotifier::new(
+        config.feedback_webhook_url.clone(),
+    ));
     let auth_settings = AuthSettings::from(config.as_ref());
     let auth_service = Arc::new(AuthService::with_clock(
         user_repo,
@@ -101,6 +111,17 @@ async fn main() {
         goal_repo,
         Arc::clone(&clock),
     ));
+    let analytics_service = Arc::new(AnalyticsService::new(sync_analytics_repo.clone()));
+    let sync_service = Arc::new(SyncService::with_clock(
+        sync_analytics_repo.clone(),
+        Arc::clone(&clock),
+    ));
+    let export_service = Arc::new(ExportService::new(sync_analytics_repo.clone()));
+    let support_service = Arc::new(SupportService::with_clock(
+        sync_analytics_repo,
+        Some(webhook_notifier),
+        Arc::clone(&clock),
+    ));
 
     let state = AppState {
         auth_service,
@@ -109,6 +130,10 @@ async fn main() {
         habit_service,
         plan_service,
         focus_service,
+        analytics_service,
+        sync_service,
+        export_service,
+        support_service,
         clock,
         config: Arc::clone(&config),
     };

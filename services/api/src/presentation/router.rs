@@ -10,7 +10,9 @@ use tracing::Instrument;
 use uuid::Uuid;
 
 use crate::config::ConfigError;
-use crate::presentation::handlers::{auth, focus, goals, habits, plans, today};
+use crate::presentation::handlers::{
+    analytics_sync_support, auth, focus, goals, habits, plans, today,
+};
 use crate::presentation::middleware::auth::{
     build_cors_layer, csrf_guard, AppState, API_VERSION_HEADER_NAME, API_VERSION_VALUE,
     REQUEST_ID_HEADER_NAME,
@@ -156,7 +158,23 @@ pub fn build_router(state: AppState) -> Result<Router, ConfigError> {
         )
         // MOD-05: Deep Focus (Pomodoro & Daily Forest)
         .route("/focus/sessions", post(focus::record_focus_session))
-        .route("/focus/stats", get(focus::get_focus_stats));
+        .route("/focus/stats", get(focus::get_focus_stats))
+        // MOD-06: Analytics, Export, Multi-Device Sync & Support
+        .route(
+            "/analytics/overview",
+            get(analytics_sync_support::get_analytics_overview),
+        )
+        .route("/export/excel", get(analytics_sync_support::export_excel))
+        .route("/sync/push", post(analytics_sync_support::sync_push))
+        .route("/sync/pull", get(analytics_sync_support::sync_pull))
+        .route(
+            "/support/tutorials",
+            get(analytics_sync_support::list_support_tutorials),
+        )
+        .route(
+            "/support/feedback",
+            post(analytics_sync_support::submit_support_feedback),
+        );
 
     Ok(Router::new()
         .nest("/api/v1", api_v1)

@@ -4,6 +4,7 @@ use async_trait::async_trait;
 use chrono::{DateTime, NaiveDate, Utc};
 use uuid::Uuid;
 
+use crate::domain::analytics::{AnalyticsDataset, ExportWorkbookSnapshot};
 use crate::domain::auth::{
     DefaultLifeAreaSeed, DefaultPreferencesSeed, PasswordResetTokenRecord, RefreshTokenRecord, User,
 };
@@ -14,6 +15,9 @@ use crate::domain::habit::{Habit, HabitLog};
 use crate::domain::pagination::{Page, PaginationParams};
 use crate::domain::planning::{
     WeeklyDayNote, WeeklyPlan, YearlyMonthItem, YearlyMonthSubtask, YearlyPlan,
+};
+use crate::domain::sync::{
+    FeedbackSubmission, NotificationStatus, SyncEntityChange, SyncOperationInput, SyncPullResult,
 };
 use crate::domain::task::{DailyNote, MovedBacklogTask, RecurrenceRule, Subtask, Task};
 
@@ -461,13 +465,66 @@ pub trait FocusRepository: Send + Sync {
 }
 
 /// Port for multi-timeframe productivity analytics and Excel export snapshots.
-pub trait AnalyticsRepository: Send + Sync {}
+#[async_trait]
+pub trait AnalyticsRepository: Send + Sync {
+    async fn fetch_analytics_dataset(
+        &self,
+        user_id: Uuid,
+        start_date: NaiveDate,
+        end_date: NaiveDate,
+    ) -> Result<AnalyticsDataset, DomainError>;
+
+    async fn fetch_export_snapshot(
+        &self,
+        user_id: Uuid,
+    ) -> Result<ExportWorkbookSnapshot, DomainError>;
+}
 
 /// Port for field-level multi-device merge push/pull and idempotent sync log.
-pub trait SyncRepository: Send + Sync {}
+#[async_trait]
+pub trait SyncRepository: Send + Sync {
+    async fn has_processed_op(&self, user_id: Uuid, op_id: Uuid) -> Result<bool, DomainError>;
+
+    async fn apply_field_level_operation(
+        &self,
+        user_id: Uuid,
+        op: &SyncOperationInput,
+        now: DateTime<Utc>,
+    ) -> Result<Option<SyncEntityChange>, DomainError>;
+
+    async fn get_latest_sync_seq(&self, user_id: Uuid) -> Result<i64, DomainError>;
+
+    async fn pull_changes_since(
+        &self,
+        user_id: Uuid,
+        since_seq: i64,
+        limit: i64,
+    ) -> Result<SyncPullResult, DomainError>;
+}
 
 /// Port for built-in audio tracks and user favorite audios.
 pub trait AudioRepository: Send + Sync {}
 
 /// Port for in-app support tutorials and feedback/bug persistence.
-pub trait SupportRepository: Send + Sync {}
+#[async_trait]
+pub trait SupportRepository: Send + Sync {
+    async fn create_feedback(
+        &self,
+        submission: &FeedbackSubmission,
+    ) -> Result<FeedbackSubmission, DomainError>;
+
+    async fn update_feedback_notification_status(
+        &self,
+        submission_id: Uuid,
+        status: NotificationStatus,
+    ) -> Result<(), DomainError>;
+}
+
+/// Optional outbound notifier port for feedback/bug reports.
+#[async_trait]
+pub trait FeedbackNotifier: Send + Sync {
+    async fn notify_feedback(
+        &self,
+        submission: &FeedbackSubmission,
+    ) -> Result<NotificationStatus, DomainError>;
+}

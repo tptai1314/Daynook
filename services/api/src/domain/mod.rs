@@ -1,3 +1,4 @@
+pub mod analytics;
 pub mod auth;
 pub mod clock;
 pub mod error;
@@ -7,4 +8,5 @@ pub mod habit;
 pub mod pagination;
 pub mod planning;
 pub mod rate_limit;
+pub mod sync;
 pub mod task;

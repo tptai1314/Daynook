@@ -1,3 +1,4 @@
+pub mod analytics_sync_support;
 pub mod auth;
 pub mod focus;
 pub mod goals;

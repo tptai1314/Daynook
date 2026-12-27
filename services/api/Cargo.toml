@@ -38,6 +38,10 @@ name = "focus_test"
 path = "tests/unit/focus_test.rs"
 
 [[test]]
+name = "analytics_sync_test"
+path = "tests/unit/analytics_sync_test.rs"
+
+[[test]]
 name = "repo_ownership_test"
 path = "tests/integration/repo_ownership_test.rs"
 

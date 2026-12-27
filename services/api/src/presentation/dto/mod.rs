@@ -1,3 +1,4 @@
+pub mod analytics_sync_dto;
 pub mod auth_dto;
 pub mod focus_dto;
 pub mod goal_dto;

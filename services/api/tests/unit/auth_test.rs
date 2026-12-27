@@ -8,6 +8,7 @@ use axum::body::Body;
 use axum::http::{header, Method, Request, StatusCode};
 use chrono::{DateTime, Duration, Utc};
 use daynook_api::config::AppConfig;
+use daynook_api::domain::analytics::{AnalyticsDataset, ExportWorkbookSnapshot};
 use daynook_api::domain::auth::{
     DefaultLifeAreaSeed, DefaultPreferencesSeed, PasswordResetTokenRecord, RefreshTokenRecord, User,
 };
@@ -19,18 +20,25 @@ use daynook_api::domain::habit::{Habit, HabitLog};
 use daynook_api::domain::planning::{
     WeeklyDayNote, WeeklyPlan, YearlyMonthItem, YearlyMonthSubtask, YearlyPlan,
 };
+use daynook_api::domain::sync::{
+    FeedbackSubmission, NotificationStatus, SyncEntityChange, SyncOperationInput, SyncPullResult,
+};
 use daynook_api::domain::task::{DailyNote, MovedBacklogTask, RecurrenceRule, Subtask, Task};
 use daynook_api::presentation::middleware::auth::AppState;
 use daynook_api::presentation::router::build_router;
+use daynook_api::service::analytics_service::AnalyticsService;
 use daynook_api::service::auth_service::{AuthService, AuthSettings};
+use daynook_api::service::export_service::ExportService;
 use daynook_api::service::focus_service::FocusService;
 use daynook_api::service::goal_service::GoalService;
 use daynook_api::service::habit_service::HabitService;
 use daynook_api::service::plan_service::PlanService;
 use daynook_api::service::ports::{
-    EmailNotifier, FocusRepository, GoalRepository, HabitRepository, PlanRepository,
-    TaskRepository, UserRepository,
+    AnalyticsRepository, EmailNotifier, FocusRepository, GoalRepository, HabitRepository,
+    PlanRepository, SupportRepository, SyncRepository, TaskRepository, UserRepository,
 };
+use daynook_api::service::support_service::SupportService;
+use daynook_api::service::sync_service::SyncService;
 use daynook_api::service::task_service::TaskService;
 use http_body_util::BodyExt;
 use tower::ServiceExt;
@@ -831,6 +839,69 @@ impl FocusRepository for NoopFocusRepo {
     }
 }
 
+struct NoopSyncAnalyticsRepo;
+
+#[async_trait]
+impl AnalyticsRepository for NoopSyncAnalyticsRepo {
+    async fn fetch_analytics_dataset(
+        &self,
+        _: Uuid,
+        _: chrono::NaiveDate,
+        _: chrono::NaiveDate,
+    ) -> Result<AnalyticsDataset, DomainError> {
+        Ok(AnalyticsDataset::default())
+    }
+    async fn fetch_export_snapshot(&self, _: Uuid) -> Result<ExportWorkbookSnapshot, DomainError> {
+        Ok(ExportWorkbookSnapshot::default())
+    }
+}
+
+#[async_trait]
+impl SyncRepository for NoopSyncAnalyticsRepo {
+    async fn has_processed_op(&self, _: Uuid, _: Uuid) -> Result<bool, DomainError> {
+        Ok(false)
+    }
+    async fn apply_field_level_operation(
+        &self,
+        _: Uuid,
+        _: &SyncOperationInput,
+        _: DateTime<Utc>,
+    ) -> Result<Option<SyncEntityChange>, DomainError> {
+        Ok(None)
+    }
+    async fn get_latest_sync_seq(&self, _: Uuid) -> Result<i64, DomainError> {
+        Ok(0)
+    }
+    async fn pull_changes_since(
+        &self,
+        _: Uuid,
+        since_seq: i64,
+        _: i64,
+    ) -> Result<SyncPullResult, DomainError> {
+        Ok(SyncPullResult {
+            latest_seq: since_seq,
+            changes: Vec::new(),
+        })
+    }
+}
+
+#[async_trait]
+impl SupportRepository for NoopSyncAnalyticsRepo {
+    async fn create_feedback(
+        &self,
+        s: &FeedbackSubmission,
+    ) -> Result<FeedbackSubmission, DomainError> {
+        Ok(s.clone())
+    }
+    async fn update_feedback_notification_status(
+        &self,
+        _: Uuid,
+        _: NotificationStatus,
+    ) -> Result<(), DomainError> {
+        Ok(())
+    }
+}
+
 #[tokio::test]
 async fn router_enforces_csrf_guard_and_sets_httponly_auth_cookies() {
     let (service, _, _) = build_test_service();
@@ -859,6 +930,7 @@ async fn router_enforces_csrf_guard_and_sets_httponly_auth_cookies() {
     let habit_repo = Arc::new(NoopHabitRepo);
     let plan_repo = Arc::new(NoopPlanRepo);
     let focus_repo = Arc::new(NoopFocusRepo);
+    let sync_analytics_repo = Arc::new(NoopSyncAnalyticsRepo);
     let state = AppState {
         auth_service: Arc::new(service),
         task_service: Arc::new(TaskService::with_clock(
@@ -883,6 +955,17 @@ async fn router_enforces_csrf_guard_and_sets_httponly_auth_cookies() {
             focus_repo,
             task_repo,
             goal_repo,
+            Arc::clone(&clock),
+        )),
+        analytics_service: Arc::new(AnalyticsService::new(sync_analytics_repo.clone())),
+        sync_service: Arc::new(SyncService::with_clock(
+            sync_analytics_repo.clone(),
+            Arc::clone(&clock),
+        )),
+        export_service: Arc::new(ExportService::new(sync_analytics_repo.clone())),
+        support_service: Arc::new(SupportService::with_clock(
+            sync_analytics_repo,
+            None,
             Arc::clone(&clock),
         )),
         clock,

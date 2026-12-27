@@ -16,11 +16,15 @@ use crate::config::{AppConfig, ConfigError};
 use crate::domain::clock::Clock;
 use crate::domain::error::DomainError;
 use crate::presentation::error::ApiError;
+use crate::service::analytics_service::AnalyticsService;
 use crate::service::auth_service::{AuthService, AuthTokens};
+use crate::service::export_service::ExportService;
 use crate::service::focus_service::FocusService;
 use crate::service::goal_service::GoalService;
 use crate::service::habit_service::HabitService;
 use crate::service::plan_service::PlanService;
+use crate::service::support_service::SupportService;
+use crate::service::sync_service::SyncService;
 use crate::service::task_service::TaskService;
 
 pub const ACCESS_COOKIE_NAME: &str = "daynook_access";
@@ -40,6 +44,10 @@ pub struct AppState {
     pub habit_service: Arc<HabitService>,
     pub plan_service: Arc<PlanService>,
     pub focus_service: Arc<FocusService>,
+    pub analytics_service: Arc<AnalyticsService>,
+    pub sync_service: Arc<SyncService>,
+    pub export_service: Arc<ExportService>,
+    pub support_service: Arc<SupportService>,
     pub clock: Arc<dyn Clock>,
     pub config: Arc<AppConfig>,
 }
