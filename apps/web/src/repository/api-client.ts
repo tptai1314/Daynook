@@ -176,6 +176,93 @@ export interface FocusStatsResponse {
   recent_sessions: RecentFocusSession[];
 }
 
+export type AnalyticsRange = "4w" | "8w" | "12w" | "6m" | "1y";
+
+export interface PeriodMetrics {
+  task_completion_pct: number;
+  tasks_completed: number;
+  habit_completion_pct: number;
+  total_focus_minutes: number;
+  composite_score: number;
+}
+
+export interface PeriodDelta {
+  tasks_pct_delta: number;
+  habits_pct_delta: number;
+  focus_minutes_delta_pct: number;
+  composite_score_delta: number;
+}
+
+export interface WeekdayPerformance {
+  weekday: number;
+  label: string;
+  composite_score: number;
+  task_completion_pct: number | null;
+  habit_completion_pct: number | null;
+  avg_focus_minutes: number;
+}
+
+export interface AnalyticsOverviewResponse {
+  range: AnalyticsRange;
+  current_period: PeriodMetrics;
+  previous_period: PeriodMetrics;
+  delta_pct: PeriodDelta;
+  weekday_performance: WeekdayPerformance[];
+  best_weekday: string | null;
+}
+
+export interface SyncOperationPayload {
+  op_id: string;
+  entity_type: string;
+  entity_id: string;
+  action: "upsert" | "delete";
+  changed_fields: Record<string, unknown>;
+  client_updated_at: string;
+}
+
+export interface SyncEntityChange {
+  entity_type: string;
+  entity_id: string;
+  sync_seq: number;
+  deleted: boolean;
+  payload: Record<string, unknown>;
+}
+
+export interface SyncPushResponse {
+  latest_seq: number;
+  applied_op_ids: string[];
+  merged_entities: SyncEntityChange[];
+}
+
+export interface SyncPullResponse {
+  latest_seq: number;
+  changes: SyncEntityChange[];
+}
+
+export interface TutorialModuleChapter {
+  module_code: "MOD-01" | "MOD-02" | "MOD-03" | "MOD-04" | "MOD-05" | "MOD-06";
+  title: string;
+  summary: string;
+  video_url: string;
+  start_seconds: number;
+  duration_seconds: number;
+}
+
+export interface SubmitFeedbackPayload {
+  category: "feedback" | "bug";
+  subject: string;
+  message: string;
+  client_context?: Record<string, unknown>;
+}
+
+export interface FeedbackSubmissionResponse {
+  id: string;
+  category: "feedback" | "bug";
+  subject: string;
+  notification_status: "sent" | "failed" | "skipped";
+  created_at: string;
+}
+
 export const CSRF_HEADER_NAME = "X-Requested-With";
 export const CSRF_HEADER_VALUE = "Daynook";
 
@@ -638,6 +725,52 @@ export function createApiClient(options: ApiClientOptions = {}) {
           method: "GET",
         });
       },
+    },
+    analytics: {
+      getOverview: (range: AnalyticsRange, today: string) =>
+        request<AnalyticsOverviewResponse>(
+          `/analytics/overview?range=${encodeURIComponent(range)}&today=${encodeURIComponent(today)}`,
+          { method: "GET" }
+        ),
+      downloadExcelBlob: async (): Promise<Blob> => {
+        const res = await fetchFn(`${baseUrl}/export/excel`, {
+          method: "GET",
+          credentials: "include",
+          headers: {
+            [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
+          },
+        });
+        if (!res.ok) {
+          throw new ApiClientError(
+            res.status,
+            "EXPORT_FAILED",
+            "Không thể xuất tệp Excel lúc này. Vui lòng thử lại."
+          );
+        }
+        return res.blob();
+      },
+    },
+    sync: {
+      push: (operations: SyncOperationPayload[]) =>
+        request<SyncPushResponse>("/sync/push", {
+          method: "POST",
+          body: JSON.stringify({ operations }),
+        }),
+      pull: (sinceSeq: number) =>
+        request<SyncPullResponse>(`/sync/pull?since_seq=${sinceSeq}`, {
+          method: "GET",
+        }),
+    },
+    support: {
+      listTutorials: () =>
+        request<TutorialModuleChapter[]>("/support/tutorials", {
+          method: "GET",
+        }),
+      submitFeedback: (body: SubmitFeedbackPayload) =>
+        request<FeedbackSubmissionResponse>("/support/feedback", {
+          method: "POST",
+          body: JSON.stringify(body),
+        }),
     },
   };
 }

@@ -17,8 +17,10 @@ import {
 } from "lucide-react";
 
 import { AestheticToggle } from "@/presentation/shared/AestheticToggle";
+import { SyncStatusBadge } from "@/presentation/shared/SyncStatusBadge";
 import { PomodoroProvider } from "@/service/pomodoro-context";
 import { useAuth } from "@/service/providers";
+import { SyncProvider } from "@/service/sync-engine";
 
 const NAV_ITEMS = [
   { href: "/today", label: "Hôm nay", icon: CheckCircle2 },
@@ -60,6 +62,7 @@ export default function AuthenticatedAppLayout({
   }
 
   return (
+    <SyncProvider>
     <PomodoroProvider>
     <div className="flex min-h-screen flex-col md:flex-row">
       {/* Desktop / Tablet Sidebar */}
@@ -99,6 +102,9 @@ export default function AuthenticatedAppLayout({
 
         <div className="mt-4 space-y-3 border-t border-[var(--border-subtle)] pt-4">
           <div className="px-1">
+            <SyncStatusBadge />
+          </div>
+          <div className="px-1">
             <AestheticToggle />
           </div>
           <div className="px-2">
@@ -128,6 +134,7 @@ export default function AuthenticatedAppLayout({
             <span className="font-bold">Daynook</span>
           </div>
           <div className="flex items-center gap-2">
+            <SyncStatusBadge compact />
             <AestheticToggle compact />
             <button
               type="button"
@@ -170,5 +177,6 @@ export default function AuthenticatedAppLayout({
       </div>
     </div>
     </PomodoroProvider>
+    </SyncProvider>
   );
 }
