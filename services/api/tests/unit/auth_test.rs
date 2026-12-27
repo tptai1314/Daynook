@@ -9,6 +9,7 @@ use axum::http::{header, Method, Request, StatusCode};
 use chrono::{DateTime, Duration, Utc};
 use daynook_api::config::AppConfig;
 use daynook_api::domain::analytics::{AnalyticsDataset, ExportWorkbookSnapshot};
+use daynook_api::domain::audio::{AudioTrack, FavoriteAudio};
 use daynook_api::domain::auth::{
     DefaultLifeAreaSeed, DefaultPreferencesSeed, PasswordResetTokenRecord, RefreshTokenRecord, User,
 };
@@ -20,6 +21,7 @@ use daynook_api::domain::habit::{Habit, HabitLog};
 use daynook_api::domain::planning::{
     WeeklyDayNote, WeeklyPlan, YearlyMonthItem, YearlyMonthSubtask, YearlyPlan,
 };
+use daynook_api::domain::preferences::UserPreferences;
 use daynook_api::domain::sync::{
     FeedbackSubmission, NotificationStatus, SyncEntityChange, SyncOperationInput, SyncPullResult,
 };
@@ -27,6 +29,7 @@ use daynook_api::domain::task::{DailyNote, MovedBacklogTask, RecurrenceRule, Sub
 use daynook_api::presentation::middleware::auth::AppState;
 use daynook_api::presentation::router::build_router;
 use daynook_api::service::analytics_service::AnalyticsService;
+use daynook_api::service::audio_service::AudioService;
 use daynook_api::service::auth_service::{AuthService, AuthSettings};
 use daynook_api::service::export_service::ExportService;
 use daynook_api::service::focus_service::FocusService;
@@ -34,9 +37,11 @@ use daynook_api::service::goal_service::GoalService;
 use daynook_api::service::habit_service::HabitService;
 use daynook_api::service::plan_service::PlanService;
 use daynook_api::service::ports::{
-    AnalyticsRepository, EmailNotifier, FocusRepository, GoalRepository, HabitRepository,
-    PlanRepository, SupportRepository, SyncRepository, TaskRepository, UserRepository,
+    AnalyticsRepository, AudioRepository, EmailNotifier, FocusRepository, GoalRepository,
+    HabitRepository, PlanRepository, PreferencesRepository, SupportRepository, SyncRepository,
+    TaskRepository, UserRepository,
 };
+use daynook_api::service::preferences_service::PreferencesService;
 use daynook_api::service::support_service::SupportService;
 use daynook_api::service::sync_service::SyncService;
 use daynook_api::service::task_service::TaskService;
@@ -902,6 +907,45 @@ impl SupportRepository for NoopSyncAnalyticsRepo {
     }
 }
 
+struct NoopPrefsAudioRepo;
+
+#[async_trait]
+impl PreferencesRepository for NoopPrefsAudioRepo {
+    async fn get_preferences(&self, _: Uuid) -> Result<Option<UserPreferences>, DomainError> {
+        Ok(None)
+    }
+    async fn upsert_preferences(
+        &self,
+        p: &UserPreferences,
+    ) -> Result<UserPreferences, DomainError> {
+        Ok(p.clone())
+    }
+}
+
+#[async_trait]
+impl AudioRepository for NoopPrefsAudioRepo {
+    async fn list_builtin_tracks(&self) -> Result<Vec<AudioTrack>, DomainError> {
+        Ok(Vec::new())
+    }
+    async fn find_builtin_track_by_id(&self, _: Uuid) -> Result<Option<AudioTrack>, DomainError> {
+        Ok(None)
+    }
+    async fn list_favorite_audios(&self, _: Uuid) -> Result<Vec<FavoriteAudio>, DomainError> {
+        Ok(Vec::new())
+    }
+    async fn create_favorite_audio(&self, f: &FavoriteAudio) -> Result<FavoriteAudio, DomainError> {
+        Ok(f.clone())
+    }
+    async fn soft_delete_favorite_audio(
+        &self,
+        _: Uuid,
+        _: Uuid,
+        _: DateTime<Utc>,
+    ) -> Result<bool, DomainError> {
+        Ok(false)
+    }
+}
+
 #[tokio::test]
 async fn router_enforces_csrf_guard_and_sets_httponly_auth_cookies() {
     let (service, _, _) = build_test_service();
@@ -931,6 +975,7 @@ async fn router_enforces_csrf_guard_and_sets_httponly_auth_cookies() {
     let plan_repo = Arc::new(NoopPlanRepo);
     let focus_repo = Arc::new(NoopFocusRepo);
     let sync_analytics_repo = Arc::new(NoopSyncAnalyticsRepo);
+    let prefs_audio_repo = Arc::new(NoopPrefsAudioRepo);
     let state = AppState {
         auth_service: Arc::new(service),
         task_service: Arc::new(TaskService::with_clock(
@@ -966,6 +1011,14 @@ async fn router_enforces_csrf_guard_and_sets_httponly_auth_cookies() {
         support_service: Arc::new(SupportService::with_clock(
             sync_analytics_repo,
             None,
+            Arc::clone(&clock),
+        )),
+        preferences_service: Arc::new(PreferencesService::with_clock(
+            prefs_audio_repo.clone(),
+            Arc::clone(&clock),
+        )),
+        audio_service: Arc::new(AudioService::with_clock(
+            prefs_audio_repo,
             Arc::clone(&clock),
         )),
         clock,

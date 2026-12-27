@@ -5,6 +5,7 @@ use chrono::{DateTime, NaiveDate, Utc};
 use uuid::Uuid;
 
 use crate::domain::analytics::{AnalyticsDataset, ExportWorkbookSnapshot};
+use crate::domain::audio::{AudioTrack, FavoriteAudio};
 use crate::domain::auth::{
     DefaultLifeAreaSeed, DefaultPreferencesSeed, PasswordResetTokenRecord, RefreshTokenRecord, User,
 };
@@ -16,6 +17,7 @@ use crate::domain::pagination::{Page, PaginationParams};
 use crate::domain::planning::{
     WeeklyDayNote, WeeklyPlan, YearlyMonthItem, YearlyMonthSubtask, YearlyPlan,
 };
+use crate::domain::preferences::UserPreferences;
 use crate::domain::sync::{
     FeedbackSubmission, NotificationStatus, SyncEntityChange, SyncOperationInput, SyncPullResult,
 };
@@ -113,9 +115,6 @@ pub trait WebhookNotifier: Send + Sync {
 // ----------------------------------------------------------------------------
 // Domain Module Repository Ports
 // ----------------------------------------------------------------------------
-
-/// Port for user theme, palette, block order, and Pomodoro alarm preferences.
-pub trait PreferencesRepository: Send + Sync {}
 
 /// Port for Today tasks, subtasks, recurrence rules, and daily notes.
 #[async_trait]
@@ -502,8 +501,41 @@ pub trait SyncRepository: Send + Sync {
     ) -> Result<SyncPullResult, DomainError>;
 }
 
+/// Port for user preferences (aesthetic mode, palette, theme, 4-screen block orders, alarm volume).
+#[async_trait]
+pub trait PreferencesRepository: Send + Sync {
+    async fn get_preferences(&self, user_id: Uuid) -> Result<Option<UserPreferences>, DomainError>;
+
+    async fn upsert_preferences(
+        &self,
+        prefs: &UserPreferences,
+    ) -> Result<UserPreferences, DomainError>;
+}
+
 /// Port for built-in audio tracks and user favorite audios.
-pub trait AudioRepository: Send + Sync {}
+#[async_trait]
+pub trait AudioRepository: Send + Sync {
+    async fn list_builtin_tracks(&self) -> Result<Vec<AudioTrack>, DomainError>;
+
+    async fn find_builtin_track_by_id(
+        &self,
+        track_id: Uuid,
+    ) -> Result<Option<AudioTrack>, DomainError>;
+
+    async fn list_favorite_audios(&self, user_id: Uuid) -> Result<Vec<FavoriteAudio>, DomainError>;
+
+    async fn create_favorite_audio(
+        &self,
+        favorite: &FavoriteAudio,
+    ) -> Result<FavoriteAudio, DomainError>;
+
+    async fn soft_delete_favorite_audio(
+        &self,
+        user_id: Uuid,
+        favorite_id: Uuid,
+        deleted_at: DateTime<Utc>,
+    ) -> Result<bool, DomainError>;
+}
 
 /// Port for in-app support tutorials and feedback/bug persistence.
 #[async_trait]

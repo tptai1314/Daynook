@@ -11,16 +11,19 @@ use daynook_api::repository::postgres::focus_repo::PgFocusRepo;
 use daynook_api::repository::postgres::goal_repo::PgGoalRepo;
 use daynook_api::repository::postgres::habit_repo::PgHabitRepo;
 use daynook_api::repository::postgres::plan_repo::PgPlanRepo;
+use daynook_api::repository::postgres::preferences_audio_repo::PgPreferencesAudioRepo;
 use daynook_api::repository::postgres::sync_analytics_repo::PgSyncAnalyticsRepo;
 use daynook_api::repository::postgres::task_repo::PgTaskRepo;
 use daynook_api::repository::postgres::user_repo::PgUserRepo;
 use daynook_api::service::analytics_service::AnalyticsService;
+use daynook_api::service::audio_service::AudioService;
 use daynook_api::service::auth_service::{AuthService, AuthSettings};
 use daynook_api::service::export_service::ExportService;
 use daynook_api::service::focus_service::FocusService;
 use daynook_api::service::goal_service::GoalService;
 use daynook_api::service::habit_service::HabitService;
 use daynook_api::service::plan_service::PlanService;
+use daynook_api::service::preferences_service::PreferencesService;
 use daynook_api::service::support_service::SupportService;
 use daynook_api::service::sync_service::SyncService;
 use daynook_api::service::task_service::TaskService;
@@ -75,7 +78,8 @@ async fn main() {
     let habit_repo = Arc::new(PgHabitRepo::new(pool.clone()));
     let plan_repo = Arc::new(PgPlanRepo::new(pool.clone()));
     let focus_repo = Arc::new(PgFocusRepo::new(pool.clone()));
-    let sync_analytics_repo = Arc::new(PgSyncAnalyticsRepo::new(pool));
+    let sync_analytics_repo = Arc::new(PgSyncAnalyticsRepo::new(pool.clone()));
+    let prefs_audio_repo = Arc::new(PgPreferencesAudioRepo::new(pool));
     let email_notifier = Arc::new(SmtpEmailNotifier::new(config.smtp.clone()));
     let webhook_notifier = Arc::new(WebhookFeedbackNotifier::new(
         config.feedback_webhook_url.clone(),
@@ -122,6 +126,14 @@ async fn main() {
         Some(webhook_notifier),
         Arc::clone(&clock),
     ));
+    let preferences_service = Arc::new(PreferencesService::with_clock(
+        prefs_audio_repo.clone(),
+        Arc::clone(&clock),
+    ));
+    let audio_service = Arc::new(AudioService::with_clock(
+        prefs_audio_repo,
+        Arc::clone(&clock),
+    ));
 
     let state = AppState {
         auth_service,
@@ -134,6 +146,8 @@ async fn main() {
         sync_service,
         export_service,
         support_service,
+        preferences_service,
+        audio_service,
         clock,
         config: Arc::clone(&config),
     };

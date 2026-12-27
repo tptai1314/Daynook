@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 use crate::config::ConfigError;
 use crate::presentation::handlers::{
-    analytics_sync_support, auth, focus, goals, habits, plans, today,
+    analytics_sync_support, auth, focus, goals, habits, plans, preferences_audio, today,
 };
 use crate::presentation::middleware::auth::{
     build_cors_layer, csrf_guard, AppState, API_VERSION_HEADER_NAME, API_VERSION_VALUE,
@@ -174,6 +174,20 @@ pub fn build_router(state: AppState) -> Result<Router, ConfigError> {
         .route(
             "/support/feedback",
             post(analytics_sync_support::submit_support_feedback),
+        )
+        // Preferences & Embedded Audio Player
+        .route(
+            "/preferences",
+            get(preferences_audio::get_preferences).patch(preferences_audio::update_preferences),
+        )
+        .route("/audio/tracks", get(preferences_audio::get_audio_catalog))
+        .route(
+            "/audio/favorites",
+            post(preferences_audio::add_favorite_audio),
+        )
+        .route(
+            "/audio/favorites/{favoriteId}",
+            axum::routing::delete(preferences_audio::delete_favorite_audio),
         );
 
     Ok(Router::new()

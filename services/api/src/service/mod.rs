@@ -1,4 +1,5 @@
 pub mod analytics_service;
+pub mod audio_service;
 pub mod auth_service;
 pub mod export_service;
 pub mod focus_service;
@@ -6,6 +7,7 @@ pub mod goal_service;
 pub mod habit_service;
 pub mod plan_service;
 pub mod ports;
+pub mod preferences_service;
 pub mod support_service;
 pub mod sync_service;
 pub mod task_service;

@@ -42,6 +42,10 @@ name = "analytics_sync_test"
 path = "tests/unit/analytics_sync_test.rs"
 
 [[test]]
+name = "preferences_audio_test"
+path = "tests/unit/preferences_audio_test.rs"
+
+[[test]]
 name = "repo_ownership_test"
 path = "tests/integration/repo_ownership_test.rs"
 
