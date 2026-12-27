@@ -21,8 +21,9 @@ target/
 *.pdb
 *.profraw
 
-# Node / Next.js / pnpm (apps/web)
+# Node / Next.js / pnpm / Turborepo
 node_modules/
+.turbo/
 apps/web/node_modules/
 apps/web/.next/
 apps/web/next-env.d.ts

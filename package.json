@@ -1,0 +1,16 @@
+{
+  "name": "daynook",
+  "private": true,
+  "packageManager": "pnpm@10.27.0",
+  "scripts": {
+    "dev": "turbo run dev --env-mode=loose",
+    "build": "turbo run build --env-mode=loose",
+    "test": "turbo run test --env-mode=loose",
+    "lint": "turbo run lint --env-mode=loose",
+    "typecheck": "turbo run typecheck --env-mode=loose",
+    "generate:api-types": "pnpm --filter @daynook/web generate:api-types"
+  },
+  "devDependencies": {
+    "turbo": "^2.5.4"
+  }
+}

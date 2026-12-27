@@ -67,25 +67,20 @@ Copy-Item .env.example .env
 ```
 Update `.env` with your PostgreSQL `DATABASE_URL` (local Docker PostgreSQL or cloud PostgreSQL session pooler with `?sslmode=require`) and strong random values for `JWT_SECRET` and `JWT_REFRESH_SECRET`.
 
-### 2. Run Full Stack (One Command on Windows)
+### 2. Run Full Stack (Turborepo TUI with Auto-Reload)
 ```powershell
-# With local Docker PostgreSQL + Mailpit
-.\dev.ps1
-
-# Or using an existing local/cloud PostgreSQL database
-.\dev.ps1 -SkipDocker
-```
-
-Or start services manually:
-```powershell
-# Backend API (http://localhost:8080/api/v1/health)
-cd services/api
-cargo run
-
-# Frontend Web (http://localhost:3000)
-cd apps/web
 pnpm install
 pnpm dev
+```
+This launches both `@daynook/api` (Rust Axum with auto-reload) and `@daynook/web` (Next.js 15 Turbopack) inside a single interactive terminal UI (`↑`/`↓` to switch tabs, `Ctrl+C` to stop both).
+
+You can also use the Windows launcher script with Docker PostgreSQL + Mailpit:
+```powershell
+# Start Docker PostgreSQL + Mailpit and open BE/FE in separate Windows Terminal tabs
+.\dev.ps1
+
+# Or split panes side-by-side without Docker
+.\dev.ps1 -SkipDocker -Split
 ```
 
 ## Testing & Quality Checks
@@ -109,7 +104,7 @@ pnpm build
 - [x] Monorepo setup, Docker stack, OpenAPI 3.1 contract & 23-table PostgreSQL schema with RLS
 - [x] Email/Password + `HttpOnly` JWT authentication with refresh rotation, CSRF guard & zero-setup workspace seeding
 - [x] Dual-aesthetic theme system (`Vẽ tay` / `Basic`, 10 palettes, Light & Pure Dark)
-- [ ] **MOD-01**: Smart Daily Task Management (Today view, Up Next, 100 subtasks, 4 recurrence rules, 6-dot DnD, Undo toast, Daily Note)
+- [x] **MOD-01**: Smart Daily Task Management (Today view, Up Next, 100 subtasks with 100% auto-complete/revert, 4 recurrence rules, group-scoped 6-dot DnD, 9s Undo toast, reminders, Daily Note & 100% fireworks)
 - [ ] **MOD-02 & MOD-04**: Goals & Vision + Weekly/Yearly Planning with 2-way task synchronization
 - [ ] **MOD-03**: Fair-Calculated Tick & Numeric Habit Tracker
 - [ ] **MOD-05**: Background Pomodoro Deep Focus & 5-Stage Daily Forest

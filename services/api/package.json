@@ -1,0 +1,11 @@
+{
+  "name": "@daynook/api",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "powershell -NoProfile -ExecutionPolicy Bypass -File ../../scripts/watch-api.ps1",
+    "build": "cargo build",
+    "test": "cargo test",
+    "lint": "cargo clippy --all-targets -- -D warnings"
+  }
+}
