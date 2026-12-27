@@ -5,6 +5,24 @@ export type UserProfile = components["schemas"]["UserProfile"];
 export type RegisterRequest = components["schemas"]["RegisterRequest"];
 export type LoginRequest = components["schemas"]["LoginRequest"];
 export type ChangePasswordRequest = components["schemas"]["ChangePasswordRequest"];
+export type Task = components["schemas"]["Task"];
+export type Subtask = components["schemas"]["Subtask"];
+export type TodayViewResponse = components["schemas"]["TodayViewResponse"];
+export type CreateTaskRequest = components["schemas"]["CreateTaskRequest"];
+export type UpdateTaskRequest = components["schemas"]["UpdateTaskRequest"];
+export type RecurrenceRule = components["schemas"]["RecurrenceRule"];
+export type RecurrenceRuleInput = components["schemas"]["RecurrenceRuleInput"];
+export type UpdateRecurrenceRuleRequest =
+  components["schemas"]["UpdateRecurrenceRuleRequest"];
+
+export interface MovedBacklogTask {
+  task_id: string;
+  previous_date: string;
+}
+
+export interface RolloverBacklogResponse {
+  moved_tasks: MovedBacklogTask[];
+}
 
 export const CSRF_HEADER_NAME = "X-Requested-With";
 export const CSRF_HEADER_VALUE = "Daynook";
@@ -166,6 +184,96 @@ export function createApiClient(options: ApiClientOptions = {}) {
           method: "POST",
           body: JSON.stringify({ token, new_password: newPassword }),
         }),
+    },
+    today: {
+      getView: (date: string) =>
+        request<TodayViewResponse>(
+          `/today?date=${encodeURIComponent(date)}`,
+          { method: "GET" }
+        ),
+      createTask: (body: CreateTaskRequest) =>
+        request<Task>("/tasks", {
+          method: "POST",
+          body: JSON.stringify(body),
+        }),
+      updateTask: (taskId: string, body: UpdateTaskRequest) =>
+        request<Task>(`/tasks/${encodeURIComponent(taskId)}`, {
+          method: "PATCH",
+          body: JSON.stringify(body),
+        }),
+      deleteTask: (taskId: string) =>
+        request<void>(`/tasks/${encodeURIComponent(taskId)}`, {
+          method: "DELETE",
+        }),
+      restoreTask: (taskId: string) =>
+        request<Task>(`/tasks/${encodeURIComponent(taskId)}/restore`, {
+          method: "POST",
+        }),
+      duplicateTask: (taskId: string) =>
+        request<Task>(`/tasks/${encodeURIComponent(taskId)}/duplicate`, {
+          method: "POST",
+        }),
+      reorderTasks: (body: {
+        scheduled_date: string;
+        group: "urgent_important" | "normal_untimed";
+        ordered_task_ids: string[];
+      }) =>
+        request<void>("/tasks/reorder", {
+          method: "POST",
+          body: JSON.stringify(body),
+        }),
+      rolloverBacklog: (targetDate: string) =>
+        request<RolloverBacklogResponse>("/tasks/rollover-backlog", {
+          method: "POST",
+          body: JSON.stringify({ target_date: targetDate }),
+        }),
+      addSubtask: (taskId: string, title: string) =>
+        request<Subtask>(`/tasks/${encodeURIComponent(taskId)}/subtasks`, {
+          method: "POST",
+          body: JSON.stringify({ title }),
+        }),
+      updateSubtask: (
+        taskId: string,
+        subtaskId: string,
+        body: { title?: string; is_completed?: boolean }
+      ) =>
+        request<Task>(
+          `/tasks/${encodeURIComponent(taskId)}/subtasks/${encodeURIComponent(subtaskId)}`,
+          {
+            method: "PATCH",
+            body: JSON.stringify(body),
+          }
+        ),
+      deleteSubtask: (taskId: string, subtaskId: string) =>
+        request<void>(
+          `/tasks/${encodeURIComponent(taskId)}/subtasks/${encodeURIComponent(subtaskId)}`,
+          { method: "DELETE" }
+        ),
+      listRecurrenceRules: () =>
+        request<RecurrenceRule[]>("/recurrence-rules", { method: "GET" }),
+      updateRecurrenceRule: (
+        ruleId: string,
+        body: UpdateRecurrenceRuleRequest
+      ) =>
+        request<RecurrenceRule>(
+          `/recurrence-rules/${encodeURIComponent(ruleId)}`,
+          {
+            method: "PATCH",
+            body: JSON.stringify(body),
+          }
+        ),
+      stopRecurrenceRule: (ruleId: string) =>
+        request<void>(`/recurrence-rules/${encodeURIComponent(ruleId)}`, {
+          method: "DELETE",
+        }),
+      upsertDailyNote: (date: string, content: string) =>
+        request<{ note_date: string; content: string }>(
+          `/daily-notes/${encodeURIComponent(date)}`,
+          {
+            method: "PUT",
+            body: JSON.stringify({ content }),
+          }
+        ),
     },
   };
 }
