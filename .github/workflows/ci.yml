@@ -1,0 +1,113 @@
+name: Daynook CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  secret-scan:
+    name: Secret Scan (Gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  dependency-audit:
+    name: Dependency Vulnerability Audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Audit Rust Cargo.lock (RustSec)
+        uses: rustsec/audit-check@v2.0.0
+        with:
+          working-directory: services/api
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Audit Node production dependencies
+        run: pnpm audit --prod --audit-level=high
+
+  frontend-ci:
+    name: Frontend (Lint, Typecheck, Unit Tests, Build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: TypeScript typecheck
+        run: pnpm --filter @daynook/web typecheck
+
+      - name: ESLint check
+        run: pnpm --filter @daynook/web lint
+
+      - name: Vitest unit tests
+        run: pnpm --filter @daynook/web test
+
+      - name: Next.js production build
+        run: pnpm --filter @daynook/web build
+
+  backend-ci:
+    name: Backend (Clippy, Unit & Postgres Ownership Integration Tests)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: daynook_ci
+          POSTGRES_PASSWORD: daynook_ci_ephemeral_test_pw
+          POSTGRES_DB: daynook_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U daynook_ci -d daynook_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: services/api -> target
+
+      - name: Strict Clippy lint check
+        working-directory: services/api
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Unit & PostgreSQL ownership integration tests
+        working-directory: services/api
+        env:
+          CI: "true"
+          TEST_DATABASE_URL: postgres://daynook_ci:daynook_ci_ephemeral_test_pw@localhost:5432/daynook_test
+        run: cargo test
