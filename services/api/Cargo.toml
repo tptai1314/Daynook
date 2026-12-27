@@ -34,6 +34,10 @@ name = "habit_test"
 path = "tests/unit/habit_test.rs"
 
 [[test]]
+name = "focus_test"
+path = "tests/unit/focus_test.rs"
+
+[[test]]
 name = "repo_ownership_test"
 path = "tests/integration/repo_ownership_test.rs"
 

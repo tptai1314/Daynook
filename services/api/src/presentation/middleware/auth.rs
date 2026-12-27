@@ -17,6 +17,7 @@ use crate::domain::clock::Clock;
 use crate::domain::error::DomainError;
 use crate::presentation::error::ApiError;
 use crate::service::auth_service::{AuthService, AuthTokens};
+use crate::service::focus_service::FocusService;
 use crate::service::goal_service::GoalService;
 use crate::service::habit_service::HabitService;
 use crate::service::plan_service::PlanService;
@@ -38,6 +39,7 @@ pub struct AppState {
     pub goal_service: Arc<GoalService>,
     pub habit_service: Arc<HabitService>,
     pub plan_service: Arc<PlanService>,
+    pub focus_service: Arc<FocusService>,
     pub clock: Arc<dyn Clock>,
     pub config: Arc<AppConfig>,
 }

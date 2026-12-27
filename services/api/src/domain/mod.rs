@@ -1,6 +1,7 @@
 pub mod auth;
 pub mod clock;
 pub mod error;
+pub mod focus;
 pub mod goal;
 pub mod habit;
 pub mod pagination;

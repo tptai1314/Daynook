@@ -1,3 +1,4 @@
+pub mod focus_repo;
 pub mod goal_repo;
 pub mod habit_repo;
 pub mod plan_repo;

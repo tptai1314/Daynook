@@ -8,6 +8,7 @@ use crate::domain::auth::{
     DefaultLifeAreaSeed, DefaultPreferencesSeed, PasswordResetTokenRecord, RefreshTokenRecord, User,
 };
 use crate::domain::error::DomainError;
+use crate::domain::focus::{FocusSession, RecentFocusSession};
 use crate::domain::goal::{Goal, GoalStep, LifeArea};
 use crate::domain::habit::{Habit, HabitLog};
 use crate::domain::pagination::{Page, PaginationParams};
@@ -424,7 +425,40 @@ pub trait PlanRepository: Send + Sync {
 }
 
 /// Port for Pomodoro focus sessions and daily forest queries.
-pub trait FocusRepository: Send + Sync {}
+#[async_trait]
+pub trait FocusRepository: Send + Sync {
+    /// Persists a focus session idempotently on `session.id`.
+    async fn create_session(&self, session: &FocusSession) -> Result<FocusSession, DomainError>;
+
+    /// Sums `actual_seconds` for a specific user and local `focus_date`.
+    async fn sum_actual_seconds_for_date(
+        &self,
+        user_id: Uuid,
+        focus_date: NaiveDate,
+    ) -> Result<i64, DomainError>;
+
+    /// Lists active focus sessions within an inclusive `focus_date` window.
+    async fn list_sessions_in_range(
+        &self,
+        user_id: Uuid,
+        start_date: NaiveDate,
+        end_date: NaiveDate,
+    ) -> Result<Vec<FocusSession>, DomainError>;
+
+    /// Lists distinct local `focus_date` values (<= `up_to`) that have >= 5 min credited focus.
+    async fn list_active_focus_dates(
+        &self,
+        user_id: Uuid,
+        up_to: NaiveDate,
+    ) -> Result<Vec<NaiveDate>, DomainError>;
+
+    /// Lists most recent sessions enriched with linked task/goal titles in a single query.
+    async fn list_recent_sessions_with_titles(
+        &self,
+        user_id: Uuid,
+        limit: i64,
+    ) -> Result<Vec<RecentFocusSession>, DomainError>;
+}
 
 /// Port for multi-timeframe productivity analytics and Excel export snapshots.
 pub trait AnalyticsRepository: Send + Sync {}

@@ -1,4 +1,5 @@
 pub mod auth_dto;
+pub mod focus_dto;
 pub mod goal_dto;
 pub mod habit_dto;
 pub mod plan_dto;

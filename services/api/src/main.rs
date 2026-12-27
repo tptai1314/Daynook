@@ -6,12 +6,14 @@ use daynook_api::domain::clock::{Clock, SystemClock};
 use daynook_api::presentation::middleware::auth::AppState;
 use daynook_api::presentation::router::build_router;
 use daynook_api::repository::notifier::smtp_notifier::SmtpEmailNotifier;
+use daynook_api::repository::postgres::focus_repo::PgFocusRepo;
 use daynook_api::repository::postgres::goal_repo::PgGoalRepo;
 use daynook_api::repository::postgres::habit_repo::PgHabitRepo;
 use daynook_api::repository::postgres::plan_repo::PgPlanRepo;
 use daynook_api::repository::postgres::task_repo::PgTaskRepo;
 use daynook_api::repository::postgres::user_repo::PgUserRepo;
 use daynook_api::service::auth_service::{AuthService, AuthSettings};
+use daynook_api::service::focus_service::FocusService;
 use daynook_api::service::goal_service::GoalService;
 use daynook_api::service::habit_service::HabitService;
 use daynook_api::service::plan_service::PlanService;
@@ -65,7 +67,8 @@ async fn main() {
     let task_repo = Arc::new(PgTaskRepo::new(pool.clone()));
     let goal_repo = Arc::new(PgGoalRepo::new(pool.clone()));
     let habit_repo = Arc::new(PgHabitRepo::new(pool.clone()));
-    let plan_repo = Arc::new(PgPlanRepo::new(pool));
+    let plan_repo = Arc::new(PgPlanRepo::new(pool.clone()));
+    let focus_repo = Arc::new(PgFocusRepo::new(pool));
     let email_notifier = Arc::new(SmtpEmailNotifier::new(config.smtp.clone()));
     let auth_settings = AuthSettings::from(config.as_ref());
     let auth_service = Arc::new(AuthService::with_clock(
@@ -88,6 +91,12 @@ async fn main() {
     ));
     let plan_service = Arc::new(PlanService::with_clock(
         plan_repo,
+        task_repo.clone(),
+        goal_repo.clone(),
+        Arc::clone(&clock),
+    ));
+    let focus_service = Arc::new(FocusService::with_clock(
+        focus_repo,
         task_repo,
         goal_repo,
         Arc::clone(&clock),
@@ -99,6 +108,7 @@ async fn main() {
         goal_service,
         habit_service,
         plan_service,
+        focus_service,
         clock,
         config: Arc::clone(&config),
     };

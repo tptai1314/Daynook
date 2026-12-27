@@ -10,7 +10,7 @@ use tracing::Instrument;
 use uuid::Uuid;
 
 use crate::config::ConfigError;
-use crate::presentation::handlers::{auth, goals, habits, plans, today};
+use crate::presentation::handlers::{auth, focus, goals, habits, plans, today};
 use crate::presentation::middleware::auth::{
     build_cors_layer, csrf_guard, AppState, API_VERSION_HEADER_NAME, API_VERSION_VALUE,
     REQUEST_ID_HEADER_NAME,
@@ -153,7 +153,10 @@ pub fn build_router(state: AppState) -> Result<Router, ConfigError> {
         .route(
             "/plans/yearly/items/{itemId}",
             patch(plans::update_yearly_month_item).delete(plans::delete_yearly_month_item),
-        );
+        )
+        // MOD-05: Deep Focus (Pomodoro & Daily Forest)
+        .route("/focus/sessions", post(focus::record_focus_session))
+        .route("/focus/stats", get(focus::get_focus_stats));
 
     Ok(Router::new()
         .nest("/api/v1", api_v1)

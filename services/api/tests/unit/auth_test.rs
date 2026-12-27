@@ -13,6 +13,7 @@ use daynook_api::domain::auth::{
 };
 use daynook_api::domain::clock::{Clock, SystemClock};
 use daynook_api::domain::error::DomainError;
+use daynook_api::domain::focus::{FocusSession, RecentFocusSession};
 use daynook_api::domain::goal::{Goal, GoalStep, LifeArea};
 use daynook_api::domain::habit::{Habit, HabitLog};
 use daynook_api::domain::planning::{
@@ -22,11 +23,13 @@ use daynook_api::domain::task::{DailyNote, MovedBacklogTask, RecurrenceRule, Sub
 use daynook_api::presentation::middleware::auth::AppState;
 use daynook_api::presentation::router::build_router;
 use daynook_api::service::auth_service::{AuthService, AuthSettings};
+use daynook_api::service::focus_service::FocusService;
 use daynook_api::service::goal_service::GoalService;
 use daynook_api::service::habit_service::HabitService;
 use daynook_api::service::plan_service::PlanService;
 use daynook_api::service::ports::{
-    EmailNotifier, GoalRepository, HabitRepository, PlanRepository, TaskRepository, UserRepository,
+    EmailNotifier, FocusRepository, GoalRepository, HabitRepository, PlanRepository,
+    TaskRepository, UserRepository,
 };
 use daynook_api::service::task_service::TaskService;
 use http_body_util::BodyExt;
@@ -790,6 +793,44 @@ impl HabitRepository for NoopHabitRepo {
     }
 }
 
+struct NoopFocusRepo;
+
+#[async_trait]
+impl FocusRepository for NoopFocusRepo {
+    async fn create_session(&self, s: &FocusSession) -> Result<FocusSession, DomainError> {
+        Ok(s.clone())
+    }
+    async fn sum_actual_seconds_for_date(
+        &self,
+        _: Uuid,
+        _: chrono::NaiveDate,
+    ) -> Result<i64, DomainError> {
+        Ok(0)
+    }
+    async fn list_sessions_in_range(
+        &self,
+        _: Uuid,
+        _: chrono::NaiveDate,
+        _: chrono::NaiveDate,
+    ) -> Result<Vec<FocusSession>, DomainError> {
+        Ok(Vec::new())
+    }
+    async fn list_active_focus_dates(
+        &self,
+        _: Uuid,
+        _: chrono::NaiveDate,
+    ) -> Result<Vec<chrono::NaiveDate>, DomainError> {
+        Ok(Vec::new())
+    }
+    async fn list_recent_sessions_with_titles(
+        &self,
+        _: Uuid,
+        _: i64,
+    ) -> Result<Vec<RecentFocusSession>, DomainError> {
+        Ok(Vec::new())
+    }
+}
+
 #[tokio::test]
 async fn router_enforces_csrf_guard_and_sets_httponly_auth_cookies() {
     let (service, _, _) = build_test_service();
@@ -817,6 +858,7 @@ async fn router_enforces_csrf_guard_and_sets_httponly_auth_cookies() {
     let goal_repo = Arc::new(NoopGoalRepo);
     let habit_repo = Arc::new(NoopHabitRepo);
     let plan_repo = Arc::new(NoopPlanRepo);
+    let focus_repo = Arc::new(NoopFocusRepo);
     let state = AppState {
         auth_service: Arc::new(service),
         task_service: Arc::new(TaskService::with_clock(
@@ -833,6 +875,12 @@ async fn router_enforces_csrf_guard_and_sets_httponly_auth_cookies() {
         )),
         plan_service: Arc::new(PlanService::with_clock(
             plan_repo,
+            task_repo.clone(),
+            goal_repo.clone(),
+            Arc::clone(&clock),
+        )),
+        focus_service: Arc::new(FocusService::with_clock(
+            focus_repo,
             task_repo,
             goal_repo,
             Arc::clone(&clock),
