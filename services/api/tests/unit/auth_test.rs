@@ -12,10 +12,12 @@ use daynook_api::domain::auth::{
     DefaultLifeAreaSeed, DefaultPreferencesSeed, PasswordResetTokenRecord, RefreshTokenRecord, User,
 };
 use daynook_api::domain::error::DomainError;
+use daynook_api::domain::task::{DailyNote, MovedBacklogTask, RecurrenceRule, Subtask, Task};
 use daynook_api::presentation::middleware::auth::AppState;
 use daynook_api::presentation::router::build_router;
 use daynook_api::service::auth_service::{AuthService, AuthSettings};
-use daynook_api::service::ports::{EmailNotifier, UserRepository};
+use daynook_api::service::ports::{EmailNotifier, TaskRepository, UserRepository};
+use daynook_api::service::task_service::TaskService;
 use http_body_util::BodyExt;
 use tower::ServiceExt;
 use uuid::Uuid;
@@ -480,6 +482,125 @@ async fn forgot_and_reset_password_flow_is_single_use_and_time_limited() {
         .is_ok());
 }
 
+struct NoopTaskRepo;
+
+#[async_trait]
+impl TaskRepository for NoopTaskRepo {
+    async fn list_tasks_for_date(
+        &self,
+        _: Uuid,
+        _: chrono::NaiveDate,
+    ) -> Result<Vec<Task>, DomainError> {
+        Ok(vec![])
+    }
+    async fn count_overdue_backlog(&self, _: Uuid, _: chrono::NaiveDate) -> Result<i64, DomainError> {
+        Ok(0)
+    }
+    async fn find_task_by_id(&self, _: Uuid, _: Uuid, _: bool) -> Result<Option<Task>, DomainError> {
+        Ok(None)
+    }
+    async fn create_task(&self, task: &Task) -> Result<Task, DomainError> {
+        Ok(task.clone())
+    }
+    async fn update_task(&self, task: &Task) -> Result<Task, DomainError> {
+        Ok(task.clone())
+    }
+    async fn soft_delete_task(&self, _: Uuid, _: Uuid, _: DateTime<Utc>) -> Result<bool, DomainError> {
+        Ok(false)
+    }
+    async fn restore_task(
+        &self,
+        _: Uuid,
+        _: Uuid,
+        _: DateTime<Utc>,
+    ) -> Result<Option<Task>, DomainError> {
+        Ok(None)
+    }
+    async fn update_task_orders(
+        &self,
+        _: Uuid,
+        _: &[(Uuid, f64)],
+        _: DateTime<Utc>,
+    ) -> Result<(), DomainError> {
+        Ok(())
+    }
+    async fn rollover_backlog(
+        &self,
+        _: Uuid,
+        _: chrono::NaiveDate,
+        _: DateTime<Utc>,
+    ) -> Result<Vec<MovedBacklogTask>, DomainError> {
+        Ok(vec![])
+    }
+    async fn create_subtask(&self, sub: &Subtask) -> Result<Subtask, DomainError> {
+        Ok(sub.clone())
+    }
+    async fn update_subtask(&self, sub: &Subtask) -> Result<Subtask, DomainError> {
+        Ok(sub.clone())
+    }
+    async fn soft_delete_subtask(
+        &self,
+        _: Uuid,
+        _: Uuid,
+        _: Uuid,
+        _: DateTime<Utc>,
+    ) -> Result<bool, DomainError> {
+        Ok(false)
+    }
+    async fn create_recurrence_rule(&self, r: &RecurrenceRule) -> Result<RecurrenceRule, DomainError> {
+        Ok(r.clone())
+    }
+    async fn list_recurrence_rules(&self, _: Uuid) -> Result<Vec<RecurrenceRule>, DomainError> {
+        Ok(vec![])
+    }
+    async fn find_recurrence_rule_by_id(
+        &self,
+        _: Uuid,
+        _: Uuid,
+    ) -> Result<Option<RecurrenceRule>, DomainError> {
+        Ok(None)
+    }
+    async fn update_recurrence_rule(&self, r: &RecurrenceRule) -> Result<RecurrenceRule, DomainError> {
+        Ok(r.clone())
+    }
+    async fn soft_delete_recurrence_rule(
+        &self,
+        _: Uuid,
+        _: Uuid,
+        _: DateTime<Utc>,
+    ) -> Result<bool, DomainError> {
+        Ok(false)
+    }
+    async fn has_recurrence_occurrence(
+        &self,
+        _: Uuid,
+        _: Uuid,
+        _: chrono::NaiveDate,
+    ) -> Result<bool, DomainError> {
+        Ok(false)
+    }
+    async fn get_daily_note(
+        &self,
+        _: Uuid,
+        _: chrono::NaiveDate,
+    ) -> Result<Option<DailyNote>, DomainError> {
+        Ok(None)
+    }
+    async fn upsert_daily_note(&self, note: &DailyNote) -> Result<DailyNote, DomainError> {
+        Ok(note.clone())
+    }
+    async fn sync_goal_step_completion(
+        &self,
+        _: Uuid,
+        _: Uuid,
+        _: bool,
+        _: Option<DateTime<Utc>>,
+        _: DateTime<Utc>,
+    ) -> Result<(), DomainError> {
+        Ok(())
+    }
+}
+
 #[tokio::test]
 async fn router_enforces_csrf_guard_and_sets_httponly_auth_cookies() {
     let (service, _, _) = build_test_service();
@@ -504,6 +625,7 @@ async fn router_enforces_csrf_guard_and_sets_httponly_auth_cookies() {
 
     let state = AppState {
         auth_service: Arc::new(service),
+        task_service: Arc::new(TaskService::new(Arc::new(NoopTaskRepo))),
         config: Arc::new(cfg),
     };
     let Ok(app) = build_router(state) else {

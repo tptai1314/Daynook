@@ -17,6 +17,10 @@ path = "src/main.rs"
 name = "auth_test"
 path = "tests/unit/auth_test.rs"
 
+[[test]]
+name = "task_test"
+path = "tests/unit/task_test.rs"
+
 [dependencies]
 argon2 = "0.5"
 async-trait = "0.1"
@@ -58,3 +62,10 @@ expect_used = "warn"
 panic = "warn"
 todo = "warn"
 unimplemented = "warn"
+
+# Optimize cryptographic crates in dev builds so Argon2id login/register stays fast (~50ms vs ~2s).
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3

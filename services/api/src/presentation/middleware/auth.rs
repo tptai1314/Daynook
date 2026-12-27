@@ -16,6 +16,7 @@ use crate::config::{AppConfig, ConfigError};
 use crate::domain::error::DomainError;
 use crate::presentation::error::ApiError;
 use crate::service::auth_service::{AuthService, AuthTokens};
+use crate::service::task_service::TaskService;
 
 pub const ACCESS_COOKIE_NAME: &str = "daynook_access";
 pub const REFRESH_COOKIE_NAME: &str = "daynook_refresh";
@@ -26,6 +27,7 @@ pub const CSRF_HEADER_VALUE: &str = "Daynook";
 #[derive(Clone)]
 pub struct AppState {
     pub auth_service: Arc<AuthService>,
+    pub task_service: Arc<TaskService>,
     pub config: Arc<AppConfig>,
 }
 

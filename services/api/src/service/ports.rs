@@ -1,11 +1,12 @@
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use uuid::Uuid;
 
 use crate::domain::auth::{
     DefaultLifeAreaSeed, DefaultPreferencesSeed, PasswordResetTokenRecord, RefreshTokenRecord, User,
 };
 use crate::domain::error::DomainError;
+use crate::domain::task::{DailyNote, MovedBacklogTask, RecurrenceRule, Subtask, Task};
 
 /// Clean Architecture Repository Port for authentication, users, tokens, and zero-setup seeding.
 #[async_trait]
@@ -104,7 +105,122 @@ pub trait WebhookNotifier: Send + Sync {
 pub trait PreferencesRepository: Send + Sync {}
 
 /// Port for Today tasks, subtasks, recurrence rules, and daily notes.
-pub trait TaskRepository: Send + Sync {}
+#[async_trait]
+pub trait TaskRepository: Send + Sync {
+    async fn list_tasks_for_date(
+        &self,
+        user_id: Uuid,
+        scheduled_date: NaiveDate,
+    ) -> Result<Vec<Task>, DomainError>;
+
+    async fn count_overdue_backlog(
+        &self,
+        user_id: Uuid,
+        before_date: NaiveDate,
+    ) -> Result<i64, DomainError>;
+
+    async fn find_task_by_id(
+        &self,
+        user_id: Uuid,
+        task_id: Uuid,
+        include_deleted: bool,
+    ) -> Result<Option<Task>, DomainError>;
+
+    async fn create_task(&self, task: &Task) -> Result<Task, DomainError>;
+
+    async fn update_task(&self, task: &Task) -> Result<Task, DomainError>;
+
+    async fn soft_delete_task(
+        &self,
+        user_id: Uuid,
+        task_id: Uuid,
+        deleted_at: DateTime<Utc>,
+    ) -> Result<bool, DomainError>;
+
+    async fn restore_task(
+        &self,
+        user_id: Uuid,
+        task_id: Uuid,
+        restored_at: DateTime<Utc>,
+    ) -> Result<Option<Task>, DomainError>;
+
+    async fn update_task_orders(
+        &self,
+        user_id: Uuid,
+        orders: &[(Uuid, f64)],
+        updated_at: DateTime<Utc>,
+    ) -> Result<(), DomainError>;
+
+    async fn rollover_backlog(
+        &self,
+        user_id: Uuid,
+        target_date: NaiveDate,
+        updated_at: DateTime<Utc>,
+    ) -> Result<Vec<MovedBacklogTask>, DomainError>;
+
+    async fn create_subtask(&self, subtask: &Subtask) -> Result<Subtask, DomainError>;
+
+    async fn update_subtask(&self, subtask: &Subtask) -> Result<Subtask, DomainError>;
+
+    async fn soft_delete_subtask(
+        &self,
+        user_id: Uuid,
+        task_id: Uuid,
+        subtask_id: Uuid,
+        deleted_at: DateTime<Utc>,
+    ) -> Result<bool, DomainError>;
+
+    async fn create_recurrence_rule(
+        &self,
+        rule: &RecurrenceRule,
+    ) -> Result<RecurrenceRule, DomainError>;
+
+    async fn list_recurrence_rules(&self, user_id: Uuid) -> Result<Vec<RecurrenceRule>, DomainError>;
+
+    async fn find_recurrence_rule_by_id(
+        &self,
+        user_id: Uuid,
+        rule_id: Uuid,
+    ) -> Result<Option<RecurrenceRule>, DomainError>;
+
+    async fn update_recurrence_rule(
+        &self,
+        rule: &RecurrenceRule,
+    ) -> Result<RecurrenceRule, DomainError>;
+
+    async fn soft_delete_recurrence_rule(
+        &self,
+        user_id: Uuid,
+        rule_id: Uuid,
+        deleted_at: DateTime<Utc>,
+    ) -> Result<bool, DomainError>;
+
+    /// Checks whether any task (active or soft-deleted) was already generated for `(rule_id, occurrence_date)`.
+    async fn has_recurrence_occurrence(
+        &self,
+        user_id: Uuid,
+        rule_id: Uuid,
+        occurrence_date: NaiveDate,
+    ) -> Result<bool, DomainError>;
+
+    async fn get_daily_note(
+        &self,
+        user_id: Uuid,
+        note_date: NaiveDate,
+    ) -> Result<Option<DailyNote>, DomainError>;
+
+    async fn upsert_daily_note(&self, note: &DailyNote) -> Result<DailyNote, DomainError>;
+
+    /// 2-way synchronization hook updating a linked `goal_step`'s completion status when a synced task toggles.
+    async fn sync_goal_step_completion(
+        &self,
+        user_id: Uuid,
+        goal_step_id: Uuid,
+        is_completed: bool,
+        completed_at: Option<DateTime<Utc>>,
+        updated_at: DateTime<Utc>,
+    ) -> Result<(), DomainError>;
+}
 
 /// Port for life areas, goals, and goal steps with 2-way task linkage.
 pub trait GoalRepository: Send + Sync {}
