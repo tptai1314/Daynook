@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use async_trait::async_trait;
 use chrono::{DateTime, NaiveDate, Utc};
 use uuid::Uuid;
@@ -6,7 +8,11 @@ use crate::domain::auth::{
     DefaultLifeAreaSeed, DefaultPreferencesSeed, PasswordResetTokenRecord, RefreshTokenRecord, User,
 };
 use crate::domain::error::DomainError;
+use crate::domain::goal::{Goal, GoalStep, LifeArea};
 use crate::domain::pagination::{Page, PaginationParams};
+use crate::domain::planning::{
+    WeeklyDayNote, WeeklyPlan, YearlyMonthItem, YearlyMonthSubtask, YearlyPlan,
+};
 use crate::domain::task::{DailyNote, MovedBacklogTask, RecurrenceRule, Subtask, Task};
 
 /// Clean Architecture Repository Port for authentication, users, tokens, and zero-setup seeding.
@@ -112,6 +118,13 @@ pub trait TaskRepository: Send + Sync {
         &self,
         user_id: Uuid,
         scheduled_date: NaiveDate,
+    ) -> Result<Vec<Task>, DomainError>;
+
+    async fn list_tasks_in_date_range(
+        &self,
+        user_id: Uuid,
+        start_date: NaiveDate,
+        end_date: NaiveDate,
     ) -> Result<Vec<Task>, DomainError>;
 
     async fn count_overdue_backlog(
@@ -242,13 +255,138 @@ pub trait TaskRepository: Send + Sync {
 }
 
 /// Port for life areas, goals, and goal steps with 2-way task linkage.
-pub trait GoalRepository: Send + Sync {}
+#[async_trait]
+pub trait GoalRepository: Send + Sync {
+    async fn list_life_areas(&self, user_id: Uuid) -> Result<Vec<LifeArea>, DomainError>;
+
+    async fn find_life_area_by_id(
+        &self,
+        user_id: Uuid,
+        life_area_id: Uuid,
+    ) -> Result<Option<LifeArea>, DomainError>;
+
+    async fn create_life_area(&self, area: &LifeArea) -> Result<LifeArea, DomainError>;
+
+    async fn list_goals_with_steps(&self, user_id: Uuid) -> Result<Vec<Goal>, DomainError>;
+
+    async fn find_goal_by_id(
+        &self,
+        user_id: Uuid,
+        goal_id: Uuid,
+    ) -> Result<Option<Goal>, DomainError>;
+
+    async fn create_goal(&self, goal: &Goal) -> Result<Goal, DomainError>;
+
+    async fn update_goal(&self, goal: &Goal) -> Result<Goal, DomainError>;
+
+    /// Atomically soft-deletes the goal, its steps, and all linked active tasks, advancing `sync_seq`.
+    async fn soft_delete_goal_cascade(
+        &self,
+        user_id: Uuid,
+        goal_id: Uuid,
+        deleted_at: DateTime<Utc>,
+    ) -> Result<bool, DomainError>;
+
+    async fn create_goal_step(&self, step: &GoalStep) -> Result<GoalStep, DomainError>;
+
+    async fn update_goal_step_with_task_sync(
+        &self,
+        step: &GoalStep,
+        sync_completion: Option<bool>,
+    ) -> Result<GoalStep, DomainError>;
+
+    /// Atomically soft-deletes the goal step and all linked active tasks, advancing `sync_seq`.
+    async fn soft_delete_goal_step_cascade(
+        &self,
+        user_id: Uuid,
+        goal_id: Uuid,
+        step_id: Uuid,
+        deleted_at: DateTime<Utc>,
+    ) -> Result<bool, DomainError>;
+
+    /// Creates or reschedules the linked Today task for a goal step (2-way synced via `goal_step_id`).
+    async fn push_step_to_day(
+        &self,
+        user_id: Uuid,
+        step: &GoalStep,
+        scheduled_date: NaiveDate,
+        now: DateTime<Utc>,
+    ) -> Result<Task, DomainError>;
+
+    /// Returns 28-day daily effort counts per `(goal_id -> (date -> count))` covering completed
+    /// `goal_steps`, direct `focus_sessions.goal_id`, and transitive `focus_sessions.task_id -> goal_step_id`.
+    async fn get_daily_effort_28d(
+        &self,
+        user_id: Uuid,
+        start_date: NaiveDate,
+        end_date: NaiveDate,
+    ) -> Result<HashMap<Uuid, HashMap<NaiveDate, i32>>, DomainError>;
+}
 
 /// Port for Tick/Numeric habits and habit logs.
 pub trait HabitRepository: Send + Sync {}
 
 /// Port for weekly & yearly plans, notes, and monthly items.
-pub trait PlanRepository: Send + Sync {}
+#[async_trait]
+pub trait PlanRepository: Send + Sync {
+    async fn get_weekly_plan(
+        &self,
+        user_id: Uuid,
+        week_start_date: NaiveDate,
+    ) -> Result<Option<WeeklyPlan>, DomainError>;
+
+    async fn upsert_weekly_plan(&self, plan: &WeeklyPlan) -> Result<WeeklyPlan, DomainError>;
+
+    async fn list_weekly_day_notes_in_range(
+        &self,
+        user_id: Uuid,
+        start_date: NaiveDate,
+        end_date: NaiveDate,
+    ) -> Result<Vec<WeeklyDayNote>, DomainError>;
+
+    async fn upsert_weekly_day_note(
+        &self,
+        note: &WeeklyDayNote,
+    ) -> Result<WeeklyDayNote, DomainError>;
+
+    async fn get_yearly_plan(
+        &self,
+        user_id: Uuid,
+        year: i16,
+    ) -> Result<Option<YearlyPlan>, DomainError>;
+
+    async fn upsert_yearly_plan(&self, plan: &YearlyPlan) -> Result<YearlyPlan, DomainError>;
+
+    async fn list_yearly_month_items(
+        &self,
+        user_id: Uuid,
+        yearly_plan_id: Uuid,
+    ) -> Result<Vec<YearlyMonthItem>, DomainError>;
+
+    async fn find_yearly_month_item_by_id(
+        &self,
+        user_id: Uuid,
+        item_id: Uuid,
+    ) -> Result<Option<YearlyMonthItem>, DomainError>;
+
+    async fn create_yearly_month_item(
+        &self,
+        item: &YearlyMonthItem,
+    ) -> Result<YearlyMonthItem, DomainError>;
+
+    async fn update_yearly_month_item(
+        &self,
+        item: &YearlyMonthItem,
+        replaced_subtasks: Option<&[YearlyMonthSubtask]>,
+    ) -> Result<YearlyMonthItem, DomainError>;
+
+    async fn soft_delete_yearly_month_item(
+        &self,
+        user_id: Uuid,
+        item_id: Uuid,
+        deleted_at: DateTime<Utc>,
+    ) -> Result<bool, DomainError>;
+}
 
 /// Port for Pomodoro focus sessions and daily forest queries.
 pub trait FocusRepository: Send + Sync {}

@@ -22,6 +22,14 @@ name = "task_test"
 path = "tests/unit/task_test.rs"
 
 [[test]]
+name = "goal_test"
+path = "tests/unit/goal_test.rs"
+
+[[test]]
+name = "planning_test"
+path = "tests/unit/planning_test.rs"
+
+[[test]]
 name = "repo_ownership_test"
 path = "tests/integration/repo_ownership_test.rs"
 

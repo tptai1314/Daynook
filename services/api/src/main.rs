@@ -6,9 +6,13 @@ use daynook_api::domain::clock::{Clock, SystemClock};
 use daynook_api::presentation::middleware::auth::AppState;
 use daynook_api::presentation::router::build_router;
 use daynook_api::repository::notifier::smtp_notifier::SmtpEmailNotifier;
+use daynook_api::repository::postgres::goal_repo::PgGoalRepo;
+use daynook_api::repository::postgres::plan_repo::PgPlanRepo;
 use daynook_api::repository::postgres::task_repo::PgTaskRepo;
 use daynook_api::repository::postgres::user_repo::PgUserRepo;
 use daynook_api::service::auth_service::{AuthService, AuthSettings};
+use daynook_api::service::goal_service::GoalService;
+use daynook_api::service::plan_service::PlanService;
 use daynook_api::service::task_service::TaskService;
 use sqlx::postgres::PgPoolOptions;
 use tokio::net::TcpListener;
@@ -56,7 +60,9 @@ async fn main() {
 
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
     let user_repo = Arc::new(PgUserRepo::new(pool.clone()));
-    let task_repo = Arc::new(PgTaskRepo::new(pool));
+    let task_repo = Arc::new(PgTaskRepo::new(pool.clone()));
+    let goal_repo = Arc::new(PgGoalRepo::new(pool.clone()));
+    let plan_repo = Arc::new(PgPlanRepo::new(pool));
     let email_notifier = Arc::new(SmtpEmailNotifier::new(config.smtp.clone()));
     let auth_settings = AuthSettings::from(config.as_ref());
     let auth_service = Arc::new(AuthService::with_clock(
@@ -65,11 +71,26 @@ async fn main() {
         Arc::clone(&clock),
         auth_settings,
     ));
-    let task_service = Arc::new(TaskService::with_clock(task_repo, Arc::clone(&clock)));
+    let task_service = Arc::new(TaskService::with_clock(
+        task_repo.clone(),
+        Arc::clone(&clock),
+    ));
+    let goal_service = Arc::new(GoalService::with_clock(
+        goal_repo.clone(),
+        Arc::clone(&clock),
+    ));
+    let plan_service = Arc::new(PlanService::with_clock(
+        plan_repo,
+        task_repo,
+        goal_repo,
+        Arc::clone(&clock),
+    ));
 
     let state = AppState {
         auth_service,
         task_service,
+        goal_service,
+        plan_service,
         clock,
         config: Arc::clone(&config),
     };

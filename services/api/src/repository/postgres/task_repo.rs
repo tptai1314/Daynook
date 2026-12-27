@@ -116,6 +116,70 @@ impl TaskRepository for PgTaskRepo {
         Ok(tasks)
     }
 
+    async fn list_tasks_in_date_range(
+        &self,
+        user_id: Uuid,
+        start_date: NaiveDate,
+        end_date: NaiveDate,
+    ) -> Result<Vec<Task>, DomainError> {
+        let tasks_fut = sqlx::query(
+            r#"
+            SELECT id, user_id, title, scheduled_date, due_time, priority, manual_order,
+                   is_completed, completed_at, reminder_minutes, goal_step_id,
+                   recurrence_rule_id, occurrence_date, created_at, updated_at, deleted_at
+            FROM tasks
+            WHERE user_id = $1
+              AND scheduled_date BETWEEN $2 AND $3
+              AND deleted_at IS NULL
+            ORDER BY scheduled_date ASC, manual_order ASC, id ASC
+            "#,
+        )
+        .bind(user_id)
+        .bind(start_date)
+        .bind(end_date)
+        .fetch_all(&self.pool);
+
+        let subtasks_fut = sqlx::query(
+            r#"
+            SELECT s.id, s.task_id, s.user_id, s.title, s.is_completed, s.sort_order,
+                   s.created_at, s.updated_at, s.deleted_at
+            FROM subtasks s
+            INNER JOIN tasks t ON t.id = s.task_id
+            WHERE s.user_id = $1
+              AND t.user_id = $1
+              AND t.scheduled_date BETWEEN $2 AND $3
+              AND t.deleted_at IS NULL
+              AND s.deleted_at IS NULL
+            ORDER BY s.sort_order ASC, s.created_at ASC, s.id ASC
+            "#,
+        )
+        .bind(user_id)
+        .bind(start_date)
+        .bind(end_date)
+        .fetch_all(&self.pool);
+
+        let (task_rows, subtask_rows) = tokio::try_join!(tasks_fut, subtasks_fut).map_err(|e| {
+            DomainError::Infrastructure(format!("list_tasks_in_date_range failed: {e}"))
+        })?;
+
+        let mut subtasks_map: HashMap<Uuid, Vec<Subtask>> = HashMap::new();
+        for row in &subtask_rows {
+            let sub = map_subtask_row(row)?;
+            subtasks_map.entry(sub.task_id).or_default().push(sub);
+        }
+
+        let mut tasks = Vec::with_capacity(task_rows.len());
+        for row in &task_rows {
+            let mut task = map_task_row(row)?;
+            if let Some(subs) = subtasks_map.remove(&task.id) {
+                task.subtasks = subs;
+            }
+            tasks.push(task);
+        }
+
+        Ok(tasks)
+    }
+
     async fn count_overdue_backlog(
         &self,
         user_id: Uuid,

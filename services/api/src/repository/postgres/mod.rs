@@ -1,2 +1,4 @@
+pub mod goal_repo;
+pub mod plan_repo;
 pub mod task_repo;
 pub mod user_repo;

@@ -13,11 +13,19 @@ use daynook_api::domain::auth::{
 };
 use daynook_api::domain::clock::{Clock, SystemClock};
 use daynook_api::domain::error::DomainError;
+use daynook_api::domain::goal::{Goal, GoalStep, LifeArea};
+use daynook_api::domain::planning::{
+    WeeklyDayNote, WeeklyPlan, YearlyMonthItem, YearlyMonthSubtask, YearlyPlan,
+};
 use daynook_api::domain::task::{DailyNote, MovedBacklogTask, RecurrenceRule, Subtask, Task};
 use daynook_api::presentation::middleware::auth::AppState;
 use daynook_api::presentation::router::build_router;
 use daynook_api::service::auth_service::{AuthService, AuthSettings};
-use daynook_api::service::ports::{EmailNotifier, TaskRepository, UserRepository};
+use daynook_api::service::goal_service::GoalService;
+use daynook_api::service::plan_service::PlanService;
+use daynook_api::service::ports::{
+    EmailNotifier, GoalRepository, PlanRepository, TaskRepository, UserRepository,
+};
 use daynook_api::service::task_service::TaskService;
 use http_body_util::BodyExt;
 use tower::ServiceExt;
@@ -528,6 +536,14 @@ impl TaskRepository for NoopTaskRepo {
     ) -> Result<Vec<Task>, DomainError> {
         Ok(vec![])
     }
+    async fn list_tasks_in_date_range(
+        &self,
+        _: Uuid,
+        _: chrono::NaiveDate,
+        _: chrono::NaiveDate,
+    ) -> Result<Vec<Task>, DomainError> {
+        Ok(vec![])
+    }
     async fn count_overdue_backlog(&self, _: Uuid, _: chrono::NaiveDate) -> Result<i64, DomainError> {
         Ok(0)
     }
@@ -636,6 +652,110 @@ impl TaskRepository for NoopTaskRepo {
     }
 }
 
+struct NoopGoalRepo;
+
+#[async_trait]
+impl GoalRepository for NoopGoalRepo {
+    async fn list_life_areas(&self, _: Uuid) -> Result<Vec<LifeArea>, DomainError> {
+        Ok(vec![])
+    }
+    async fn find_life_area_by_id(&self, _: Uuid, _: Uuid) -> Result<Option<LifeArea>, DomainError> {
+        Ok(None)
+    }
+    async fn create_life_area(&self, a: &LifeArea) -> Result<LifeArea, DomainError> {
+        Ok(a.clone())
+    }
+    async fn list_goals_with_steps(&self, _: Uuid) -> Result<Vec<Goal>, DomainError> {
+        Ok(vec![])
+    }
+    async fn find_goal_by_id(&self, _: Uuid, _: Uuid) -> Result<Option<Goal>, DomainError> {
+        Ok(None)
+    }
+    async fn create_goal(&self, g: &Goal) -> Result<Goal, DomainError> {
+        Ok(g.clone())
+    }
+    async fn update_goal(&self, g: &Goal) -> Result<Goal, DomainError> {
+        Ok(g.clone())
+    }
+    async fn soft_delete_goal_cascade(&self, _: Uuid, _: Uuid, _: DateTime<Utc>) -> Result<bool, DomainError> {
+        Ok(false)
+    }
+    async fn create_goal_step(&self, s: &GoalStep) -> Result<GoalStep, DomainError> {
+        Ok(s.clone())
+    }
+    async fn update_goal_step_with_task_sync(&self, s: &GoalStep, _: Option<bool>) -> Result<GoalStep, DomainError> {
+        Ok(s.clone())
+    }
+    async fn soft_delete_goal_step_cascade(&self, _: Uuid, _: Uuid, _: Uuid, _: DateTime<Utc>) -> Result<bool, DomainError> {
+        Ok(false)
+    }
+    async fn push_step_to_day(
+        &self,
+        _: Uuid,
+        _: &GoalStep,
+        _: chrono::NaiveDate,
+        _: DateTime<Utc>,
+    ) -> Result<Task, DomainError> {
+        Err(DomainError::NotFound("noop".to_string()))
+    }
+    async fn get_daily_effort_28d(
+        &self,
+        _: Uuid,
+        _: chrono::NaiveDate,
+        _: chrono::NaiveDate,
+    ) -> Result<HashMap<Uuid, HashMap<chrono::NaiveDate, i32>>, DomainError> {
+        Ok(HashMap::new())
+    }
+}
+
+struct NoopPlanRepo;
+
+#[async_trait]
+impl PlanRepository for NoopPlanRepo {
+    async fn get_weekly_plan(&self, _: Uuid, _: chrono::NaiveDate) -> Result<Option<WeeklyPlan>, DomainError> {
+        Ok(None)
+    }
+    async fn upsert_weekly_plan(&self, p: &WeeklyPlan) -> Result<WeeklyPlan, DomainError> {
+        Ok(p.clone())
+    }
+    async fn list_weekly_day_notes_in_range(
+        &self,
+        _: Uuid,
+        _: chrono::NaiveDate,
+        _: chrono::NaiveDate,
+    ) -> Result<Vec<WeeklyDayNote>, DomainError> {
+        Ok(vec![])
+    }
+    async fn upsert_weekly_day_note(&self, n: &WeeklyDayNote) -> Result<WeeklyDayNote, DomainError> {
+        Ok(n.clone())
+    }
+    async fn get_yearly_plan(&self, _: Uuid, _: i16) -> Result<Option<YearlyPlan>, DomainError> {
+        Ok(None)
+    }
+    async fn upsert_yearly_plan(&self, p: &YearlyPlan) -> Result<YearlyPlan, DomainError> {
+        Ok(p.clone())
+    }
+    async fn list_yearly_month_items(&self, _: Uuid, _: Uuid) -> Result<Vec<YearlyMonthItem>, DomainError> {
+        Ok(vec![])
+    }
+    async fn find_yearly_month_item_by_id(&self, _: Uuid, _: Uuid) -> Result<Option<YearlyMonthItem>, DomainError> {
+        Ok(None)
+    }
+    async fn create_yearly_month_item(&self, i: &YearlyMonthItem) -> Result<YearlyMonthItem, DomainError> {
+        Ok(i.clone())
+    }
+    async fn update_yearly_month_item(
+        &self,
+        i: &YearlyMonthItem,
+        _: Option<&[YearlyMonthSubtask]>,
+    ) -> Result<YearlyMonthItem, DomainError> {
+        Ok(i.clone())
+    }
+    async fn soft_delete_yearly_month_item(&self, _: Uuid, _: Uuid, _: DateTime<Utc>) -> Result<bool, DomainError> {
+        Ok(false)
+    }
+}
+
 #[tokio::test]
 async fn router_enforces_csrf_guard_and_sets_httponly_auth_cookies() {
     let (service, _, _) = build_test_service();
@@ -659,10 +779,23 @@ async fn router_enforces_csrf_guard_and_sets_httponly_auth_cookies() {
     };
 
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+    let task_repo = Arc::new(NoopTaskRepo);
+    let goal_repo = Arc::new(NoopGoalRepo);
+    let plan_repo = Arc::new(NoopPlanRepo);
     let state = AppState {
         auth_service: Arc::new(service),
         task_service: Arc::new(TaskService::with_clock(
-            Arc::new(NoopTaskRepo),
+            task_repo.clone(),
+            Arc::clone(&clock),
+        )),
+        goal_service: Arc::new(GoalService::with_clock(
+            goal_repo.clone(),
+            Arc::clone(&clock),
+        )),
+        plan_service: Arc::new(PlanService::with_clock(
+            plan_repo,
+            task_repo,
+            goal_repo,
             Arc::clone(&clock),
         )),
         clock,

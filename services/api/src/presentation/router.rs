@@ -10,7 +10,7 @@ use tracing::Instrument;
 use uuid::Uuid;
 
 use crate::config::ConfigError;
-use crate::presentation::handlers::{auth, today};
+use crate::presentation::handlers::{auth, goals, plans, today};
 use crate::presentation::middleware::auth::{
     build_cors_layer, csrf_guard, AppState, API_VERSION_HEADER_NAME, API_VERSION_VALUE,
     REQUEST_ID_HEADER_NAME,
@@ -108,7 +108,45 @@ pub fn build_router(state: AppState) -> Result<Router, ConfigError> {
             "/recurrence-rules/{ruleId}",
             patch(today::update_recurrence_rule).delete(today::delete_recurrence_rule),
         )
-        .route("/daily-notes/{date}", put(today::upsert_daily_note));
+        .route("/daily-notes/{date}", put(today::upsert_daily_note))
+        // MOD-02: Goals & Life Areas
+        .route(
+            "/life-areas",
+            get(goals::list_life_areas).post(goals::create_life_area),
+        )
+        .route("/goals", get(goals::list_goals).post(goals::create_goal))
+        .route(
+            "/goals/{goalId}",
+            patch(goals::update_goal).delete(goals::delete_goal),
+        )
+        .route("/goals/{goalId}/steps", post(goals::add_goal_step))
+        .route(
+            "/goals/{goalId}/steps/{stepId}",
+            patch(goals::update_goal_step).delete(goals::delete_goal_step),
+        )
+        .route(
+            "/goals/{goalId}/steps/{stepId}/push-to-day",
+            post(goals::push_step_to_day),
+        )
+        // MOD-04: Weekly & Yearly Planning
+        .route("/plans/weekly", get(plans::get_weekly_plan))
+        .route("/plans/weekly/note", put(plans::upsert_weekly_note))
+        .route(
+            "/plans/weekly/day-notes/{date}",
+            put(plans::upsert_weekly_day_note),
+        )
+        .route(
+            "/plans/yearly/{year}",
+            get(plans::get_yearly_plan).put(plans::upsert_yearly_metadata),
+        )
+        .route(
+            "/plans/yearly/{year}/months/{month}/items",
+            post(plans::add_yearly_month_item),
+        )
+        .route(
+            "/plans/yearly/items/{itemId}",
+            patch(plans::update_yearly_month_item).delete(plans::delete_yearly_month_item),
+        );
 
     Ok(Router::new()
         .nest("/api/v1", api_v1)

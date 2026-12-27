@@ -17,6 +17,8 @@ use crate::domain::clock::Clock;
 use crate::domain::error::DomainError;
 use crate::presentation::error::ApiError;
 use crate::service::auth_service::{AuthService, AuthTokens};
+use crate::service::goal_service::GoalService;
+use crate::service::plan_service::PlanService;
 use crate::service::task_service::TaskService;
 
 pub const ACCESS_COOKIE_NAME: &str = "daynook_access";
@@ -32,6 +34,8 @@ pub const API_VERSION_VALUE: &str = "1.0";
 pub struct AppState {
     pub auth_service: Arc<AuthService>,
     pub task_service: Arc<TaskService>,
+    pub goal_service: Arc<GoalService>,
+    pub plan_service: Arc<PlanService>,
     pub clock: Arc<dyn Clock>,
     pub config: Arc<AppConfig>,
 }

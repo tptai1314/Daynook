@@ -68,6 +68,30 @@ impl TaskRepository for FakeTaskRepo {
             .collect())
     }
 
+    async fn list_tasks_in_date_range(
+        &self,
+        user_id: Uuid,
+        start_date: NaiveDate,
+        end_date: NaiveDate,
+    ) -> Result<Vec<Task>, DomainError> {
+        let store = self.lock_store();
+        Ok(store
+            .tasks
+            .values()
+            .filter(|t| {
+                t.user_id == user_id
+                    && t.scheduled_date >= start_date
+                    && t.scheduled_date <= end_date
+                    && t.deleted_at.is_none()
+            })
+            .map(|t| {
+                let mut cloned = t.clone();
+                cloned.subtasks.retain(|s| s.deleted_at.is_none());
+                cloned
+            })
+            .collect())
+    }
+
     async fn count_overdue_backlog(
         &self,
         user_id: Uuid,
