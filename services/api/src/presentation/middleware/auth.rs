@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use axum::extract::{FromRequestParts, Request};
-use axum::http::header::{ACCEPT, CONTENT_TYPE};
+use axum::http::header::{ACCEPT, CONTENT_TYPE, RETRY_AFTER};
 use axum::http::request::Parts;
 use axum::http::{HeaderName, HeaderValue, Method};
 use axum::middleware::Next;
@@ -13,6 +13,7 @@ use tower_http::cors::CorsLayer;
 use uuid::Uuid;
 
 use crate::config::{AppConfig, ConfigError};
+use crate::domain::clock::Clock;
 use crate::domain::error::DomainError;
 use crate::presentation::error::ApiError;
 use crate::service::auth_service::{AuthService, AuthTokens};
@@ -22,12 +23,16 @@ pub const ACCESS_COOKIE_NAME: &str = "daynook_access";
 pub const REFRESH_COOKIE_NAME: &str = "daynook_refresh";
 pub const CSRF_HEADER_NAME: &str = "x-requested-with";
 pub const CSRF_HEADER_VALUE: &str = "Daynook";
+pub const REQUEST_ID_HEADER_NAME: &str = "x-request-id";
+pub const API_VERSION_HEADER_NAME: &str = "x-api-version";
+pub const API_VERSION_VALUE: &str = "1.0";
 
 /// Shared Axum router application state.
 #[derive(Clone)]
 pub struct AppState {
     pub auth_service: Arc<AuthService>,
     pub task_service: Arc<TaskService>,
+    pub clock: Arc<dyn Clock>,
     pub config: Arc<AppConfig>,
 }
 
@@ -152,6 +157,11 @@ pub fn build_cors_layer(config: &AppConfig) -> Result<CorsLayer, ConfigError> {
     }
 
     let x_requested_with = HeaderName::from_static(CSRF_HEADER_NAME);
+    let x_request_id = HeaderName::from_static(REQUEST_ID_HEADER_NAME);
+    let x_api_version = HeaderName::from_static(API_VERSION_HEADER_NAME);
+    let x_total_count = HeaderName::from_static("x-total-count");
+    let x_page_limit = HeaderName::from_static("x-page-limit");
+    let x_page_offset = HeaderName::from_static("x-page-offset");
 
     Ok(CorsLayer::new()
         .allow_origin(allowed_origins)
@@ -164,5 +174,18 @@ pub fn build_cors_layer(config: &AppConfig) -> Result<CorsLayer, ConfigError> {
             Method::DELETE,
             Method::OPTIONS,
         ])
-        .allow_headers([ACCEPT, CONTENT_TYPE, x_requested_with]))
+        .allow_headers([
+            ACCEPT,
+            CONTENT_TYPE,
+            x_requested_with,
+            x_request_id.clone(),
+        ])
+        .expose_headers([
+            x_request_id,
+            x_api_version,
+            RETRY_AFTER,
+            x_total_count,
+            x_page_limit,
+            x_page_offset,
+        ]))
 }

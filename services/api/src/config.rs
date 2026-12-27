@@ -52,6 +52,8 @@ pub struct AppConfig {
     pub access_token_ttl_minutes: i64,
     pub refresh_token_ttl_days: i64,
     pub password_reset_ttl_minutes: i64,
+    pub auth_rate_limit_max_attempts: u32,
+    pub auth_rate_limit_window_secs: u64,
     pub smtp: Option<SmtpConfig>,
     pub feedback_webhook_url: Option<String>,
 }
@@ -72,6 +74,14 @@ impl fmt::Debug for AppConfig {
             .field(
                 "password_reset_ttl_minutes",
                 &self.password_reset_ttl_minutes,
+            )
+            .field(
+                "auth_rate_limit_max_attempts",
+                &self.auth_rate_limit_max_attempts,
+            )
+            .field(
+                "auth_rate_limit_window_secs",
+                &self.auth_rate_limit_window_secs,
             )
             .field("smtp", &self.smtp)
             .field(
@@ -105,6 +115,10 @@ impl AppConfig {
         let cookie_secure = parse_optional_bool(&lookup, "COOKIE_SECURE", false)?;
         let app_public_url = optional_non_empty(&lookup, "APP_PUBLIC_URL")
             .unwrap_or_else(|| cors_origin.clone());
+        let auth_rate_limit_max_attempts =
+            parse_optional_positive_u32(&lookup, "AUTH_RATE_LIMIT_MAX_ATTEMPTS", 5)?;
+        let auth_rate_limit_window_secs =
+            parse_optional_positive_u64(&lookup, "AUTH_RATE_LIMIT_WINDOW_SECS", 60)?;
 
         let smtp = match optional_non_empty(&lookup, "SMTP_HOST") {
             Some(host) => {
@@ -138,6 +152,8 @@ impl AppConfig {
             access_token_ttl_minutes: 15,
             refresh_token_ttl_days: 14,
             password_reset_ttl_minutes: 30,
+            auth_rate_limit_max_attempts,
+            auth_rate_limit_window_secs,
             smtp,
             feedback_webhook_url,
         })
@@ -217,6 +233,46 @@ where
             _ => Err(ConfigError::InvalidEnv {
                 name,
                 reason: "phải là true hoặc false".to_string(),
+            }),
+        },
+        None => Ok(default),
+    }
+}
+
+fn parse_optional_positive_u32<F>(
+    lookup: &F,
+    name: &'static str,
+    default: u32,
+) -> Result<u32, ConfigError>
+where
+    F: Fn(&str) -> Option<String>,
+{
+    match optional_non_empty(lookup, name) {
+        Some(raw) => match raw.parse::<u32>() {
+            Ok(v) if v >= 1 => Ok(v),
+            _ => Err(ConfigError::InvalidEnv {
+                name,
+                reason: "phải là số nguyên dương (>= 1)".to_string(),
+            }),
+        },
+        None => Ok(default),
+    }
+}
+
+fn parse_optional_positive_u64<F>(
+    lookup: &F,
+    name: &'static str,
+    default: u64,
+) -> Result<u64, ConfigError>
+where
+    F: Fn(&str) -> Option<String>,
+{
+    match optional_non_empty(lookup, name) {
+        Some(raw) => match raw.parse::<u64>() {
+            Ok(v) if v >= 1 => Ok(v),
+            _ => Err(ConfigError::InvalidEnv {
+                name,
+                reason: "phải là số nguyên dương (>= 1)".to_string(),
             }),
         },
         None => Ok(default),

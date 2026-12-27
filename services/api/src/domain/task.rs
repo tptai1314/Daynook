@@ -402,6 +402,7 @@ pub fn smart_sort_today_tasks(tasks: &mut [Task]) {
             a.sort_order
                 .cmp(&b.sort_order)
                 .then_with(|| a.created_at.cmp(&b.created_at))
+                .then_with(|| a.id.cmp(&b.id))
         });
     }
 
@@ -413,20 +414,23 @@ pub fn smart_sort_today_tasks(tasks: &mut [Task]) {
         }
 
         match rank_a {
-            // Timed incomplete tasks sorted strictly by due_time ASC
+            // Timed incomplete tasks sorted strictly by due_time ASC, with deterministic tie-breakers
             1 => a
                 .due_time
                 .cmp(&b.due_time)
                 .then_with(|| cmp_f64(a.manual_order, b.manual_order))
-                .then_with(|| a.created_at.cmp(&b.created_at)),
+                .then_with(|| a.created_at.cmp(&b.created_at))
+                .then_with(|| a.id.cmp(&b.id)),
             // Completed tasks (Auto-sink): most recently completed at top of completed group
             3 => b
                 .completed_at
                 .cmp(&a.completed_at)
-                .then_with(|| cmp_f64(a.manual_order, b.manual_order)),
+                .then_with(|| cmp_f64(a.manual_order, b.manual_order))
+                .then_with(|| a.id.cmp(&b.id)),
             // Urgent/Important & Normal untimed: manual 6-dot drag order
             _ => cmp_f64(a.manual_order, b.manual_order)
-                .then_with(|| a.created_at.cmp(&b.created_at)),
+                .then_with(|| a.created_at.cmp(&b.created_at))
+                .then_with(|| a.id.cmp(&b.id)),
         }
     });
 }
@@ -448,6 +452,7 @@ pub fn select_up_next_task(tasks: &[Task], now_time: Option<NaiveTime>) -> Optio
         a.due_time
             .cmp(&b.due_time)
             .then_with(|| cmp_f64(a.manual_order, b.manual_order))
+            .then_with(|| a.id.cmp(&b.id))
     });
 
     if let Some(current) = now_time {

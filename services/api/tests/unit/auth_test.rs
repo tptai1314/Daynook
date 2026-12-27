@@ -11,6 +11,7 @@ use daynook_api::config::AppConfig;
 use daynook_api::domain::auth::{
     DefaultLifeAreaSeed, DefaultPreferencesSeed, PasswordResetTokenRecord, RefreshTokenRecord, User,
 };
+use daynook_api::domain::clock::{Clock, SystemClock};
 use daynook_api::domain::error::DomainError;
 use daynook_api::domain::task::{DailyNote, MovedBacklogTask, RecurrenceRule, Subtask, Task};
 use daynook_api::presentation::middleware::auth::AppState;
@@ -223,7 +224,34 @@ impl EmailNotifier for FakeEmailNotifier {
     }
 }
 
-fn build_test_service() -> (AuthService, Arc<FakeUserRepo>, Arc<FakeEmailNotifier>) {
+struct FakeClock {
+    current: Mutex<DateTime<Utc>>,
+}
+
+impl FakeClock {
+    fn new(initial: DateTime<Utc>) -> Self {
+        Self {
+            current: Mutex::new(initial),
+        }
+    }
+
+    fn advance(&self, delta: Duration) {
+        let mut guard = self.current.lock().unwrap_or_else(|e| e.into_inner());
+        *guard += delta;
+    }
+}
+
+impl Clock for FakeClock {
+    fn now_utc(&self) -> DateTime<Utc> {
+        *self.current.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+fn build_test_service_with_clock(
+    clock: Arc<FakeClock>,
+    max_attempts: u32,
+    window_secs: u64,
+) -> (AuthService, Arc<FakeUserRepo>, Arc<FakeEmailNotifier>) {
     let repo = Arc::new(FakeUserRepo::default());
     let notifier = Arc::new(FakeEmailNotifier::default());
     let settings = AuthSettings {
@@ -233,9 +261,16 @@ fn build_test_service() -> (AuthService, Arc<FakeUserRepo>, Arc<FakeEmailNotifie
         refresh_token_ttl_days: 14,
         password_reset_ttl_minutes: 30,
         app_public_url: "http://localhost:3000".to_string(),
+        rate_limit_max_attempts: max_attempts,
+        rate_limit_window_secs: window_secs,
     };
-    let service = AuthService::new(repo.clone(), notifier.clone(), settings);
+    let service = AuthService::with_clock(repo.clone(), notifier.clone(), clock, settings);
     (service, repo, notifier)
+}
+
+fn build_test_service() -> (AuthService, Arc<FakeUserRepo>, Arc<FakeEmailNotifier>) {
+    let clock = Arc::new(FakeClock::new(Utc::now()));
+    build_test_service_with_clock(clock, 5, 60)
 }
 
 #[tokio::test]
@@ -623,25 +658,45 @@ async fn router_enforces_csrf_guard_and_sets_httponly_auth_cookies() {
         panic!("expected test AppConfig to build");
     };
 
+    let clock: Arc<dyn Clock> = Arc::new(SystemClock);
     let state = AppState {
         auth_service: Arc::new(service),
-        task_service: Arc::new(TaskService::new(Arc::new(NoopTaskRepo))),
+        task_service: Arc::new(TaskService::with_clock(
+            Arc::new(NoopTaskRepo),
+            Arc::clone(&clock),
+        )),
+        clock,
         config: Arc::new(cfg),
     };
     let Ok(app) = build_router(state) else {
         panic!("expected router to build");
     };
 
-    // 1. Health check returns 200 OK
+    // 1. Health check returns 200 OK and stamps X-Request-Id & X-API-Version headers
     let Ok(health_req) = Request::builder()
         .method(Method::GET)
         .uri("/api/v1/health")
+        .header("x-request-id", "req-custom-123")
         .body(Body::empty())
     else {
         panic!("request build failed");
     };
     let Ok(health_res) = app.clone().oneshot(health_req).await;
     assert_eq!(health_res.status(), StatusCode::OK);
+    assert_eq!(
+        health_res
+            .headers()
+            .get("x-request-id")
+            .and_then(|v| v.to_str().ok()),
+        Some("req-custom-123")
+    );
+    assert_eq!(
+        health_res
+            .headers()
+            .get("x-api-version")
+            .and_then(|v| v.to_str().ok()),
+        Some("1.0")
+    );
 
     // 2. Mutating request without X-Requested-With: Daynook is rejected with 403
     let register_body = serde_json::json!({
@@ -700,4 +755,52 @@ async fn router_enforces_csrf_guard_and_sets_httponly_auth_cookies() {
     let body_text = String::from_utf8_lossy(&collected.to_bytes()).to_string();
     assert!(body_text.contains("cookie@example.com"));
     assert!(!body_text.contains("password_hash"));
+}
+
+#[tokio::test]
+async fn login_rate_limiter_blocks_brute_force_and_fake_clock_controls_expiry() {
+    let clock = Arc::new(FakeClock::new(Utc::now()));
+    let (service, _, _) = build_test_service_with_clock(Arc::clone(&clock), 3, 60);
+
+    let Ok(registered) = service
+        .register("ratelimit@example.com", "StrongPass123!", None, None)
+        .await
+    else {
+        panic!("register should succeed");
+    };
+
+    // Token is valid now, but expires deterministically after advancing FakeClock +16 minutes
+    assert!(service
+        .verify_access_token(&registered.tokens.access_token)
+        .is_ok());
+    clock.advance(Duration::minutes(16));
+    assert!(matches!(
+        service.verify_access_token(&registered.tokens.access_token),
+        Err(DomainError::Unauthorized(_))
+    ));
+
+    // 3 consecutive failed logins exhaust the 3-attempt window
+    for _ in 0..3 {
+        let attempt = service.login("ratelimit@example.com", "WrongPass!").await;
+        assert!(matches!(attempt, Err(DomainError::Unauthorized(_))));
+    }
+
+    // 4th attempt (even with right password!) is blocked with TooManyRequests + Retry-After
+    let blocked = service
+        .login("ratelimit@example.com", "StrongPass123!")
+        .await;
+    assert!(matches!(
+        blocked,
+        Err(DomainError::TooManyRequests {
+            retry_after_seconds,
+            ..
+        }) if retry_after_seconds > 0 && retry_after_seconds <= 60
+    ));
+
+    // Advancing FakeClock past the 60s window lifts the lockout automatically
+    clock.advance(Duration::seconds(61));
+    let recovered = service
+        .login("ratelimit@example.com", "StrongPass123!")
+        .await;
+    assert!(recovered.is_ok());
 }

@@ -2,6 +2,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use daynook_api::config::AppConfig;
+use daynook_api::domain::clock::{Clock, SystemClock};
 use daynook_api::presentation::middleware::auth::AppState;
 use daynook_api::presentation::router::build_router;
 use daynook_api::repository::notifier::smtp_notifier::SmtpEmailNotifier;
@@ -53,16 +54,23 @@ async fn main() {
         std::process::exit(1);
     }
 
+    let clock: Arc<dyn Clock> = Arc::new(SystemClock);
     let user_repo = Arc::new(PgUserRepo::new(pool.clone()));
     let task_repo = Arc::new(PgTaskRepo::new(pool));
     let email_notifier = Arc::new(SmtpEmailNotifier::new(config.smtp.clone()));
     let auth_settings = AuthSettings::from(config.as_ref());
-    let auth_service = Arc::new(AuthService::new(user_repo, email_notifier, auth_settings));
-    let task_service = Arc::new(TaskService::new(task_repo));
+    let auth_service = Arc::new(AuthService::with_clock(
+        user_repo,
+        email_notifier,
+        Arc::clone(&clock),
+        auth_settings,
+    ));
+    let task_service = Arc::new(TaskService::with_clock(task_repo, Arc::clone(&clock)));
 
     let state = AppState {
         auth_service,
         task_service,
+        clock,
         config: Arc::clone(&config),
     };
 

@@ -21,6 +21,10 @@ path = "tests/unit/auth_test.rs"
 name = "task_test"
 path = "tests/unit/task_test.rs"
 
+[[test]]
+name = "repo_ownership_test"
+path = "tests/integration/repo_ownership_test.rs"
+
 [dependencies]
 argon2 = "0.5"
 async-trait = "0.1"

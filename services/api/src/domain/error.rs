@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use thiserror::Error;
 
 /// Pure domain error hierarchy (zero dependency on Axum, SQLx, or HTTP details).
-/// Clearly distinguishes validation/business/auth failures from internal infrastructure errors.
+/// Clearly distinguishes validation/business/auth/rate-limit failures from internal infrastructure errors.
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
 pub enum DomainError {
     #[error("{message}")]
@@ -23,6 +23,12 @@ pub enum DomainError {
 
     #[error("{0}")]
     Conflict(String),
+
+    #[error("{message}")]
+    TooManyRequests {
+        message: String,
+        retry_after_seconds: u64,
+    },
 
     #[error("Lỗi hệ thống nội bộ: {0}")]
     Infrastructure(String),

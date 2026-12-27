@@ -6,6 +6,7 @@ use sqlx::{PgPool, Row};
 use uuid::Uuid;
 
 use crate::domain::error::DomainError;
+use crate::domain::pagination::{Page, PaginationParams};
 use crate::domain::task::{
     DailyNote, MovedBacklogTask, RecurrenceRule, RecurrenceRuleType, Subtask, Task, TaskPriority,
 };
@@ -36,7 +37,7 @@ impl PgTaskRepo {
             WHERE user_id = $1
               AND task_id = ANY($2)
               AND deleted_at IS NULL
-            ORDER BY sort_order ASC, created_at ASC
+            ORDER BY sort_order ASC, created_at ASC, id ASC
             "#,
         )
         .bind(user_id)
@@ -87,7 +88,7 @@ impl TaskRepository for PgTaskRepo {
               AND t.scheduled_date = $2
               AND t.deleted_at IS NULL
               AND s.deleted_at IS NULL
-            ORDER BY s.sort_order ASC, s.created_at ASC
+            ORDER BY s.sort_order ASC, s.created_at ASC, s.id ASC
             "#,
         )
         .bind(user_id)
@@ -179,6 +180,57 @@ impl TaskRepository for PgTaskRepo {
     }
 
     async fn create_task(&self, task: &Task) -> Result<Task, DomainError> {
+        // Fast single-round-trip path when no subtasks are attached (no BEGIN/COMMIT overhead).
+        if task.subtasks.is_empty() {
+            let insert_res = sqlx::query(
+                r#"
+                INSERT INTO tasks (
+                    id, user_id, title, scheduled_date, due_time, priority, manual_order,
+                    is_completed, completed_at, reminder_minutes, goal_step_id,
+                    recurrence_rule_id, occurrence_date, created_at, updated_at, deleted_at,
+                    sync_seq
+                )
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, nextval('global_sync_seq'))
+                "#,
+            )
+            .bind(task.id)
+            .bind(task.user_id)
+            .bind(&task.title)
+            .bind(task.scheduled_date)
+            .bind(task.due_time)
+            .bind(task.priority.as_str())
+            .bind(task.manual_order)
+            .bind(task.is_completed)
+            .bind(task.completed_at)
+            .bind(task.reminder_minutes)
+            .bind(task.goal_step_id)
+            .bind(task.recurrence_rule_id)
+            .bind(task.occurrence_date)
+            .bind(task.created_at)
+            .bind(task.updated_at)
+            .bind(task.deleted_at)
+            .execute(&self.pool)
+            .await;
+
+            if let Err(err) = insert_res {
+                if is_unique_violation(&err) {
+                    if let Some(existing) =
+                        self.find_task_by_id(task.user_id, task.id, false).await?
+                    {
+                        return Ok(existing);
+                    }
+                    return Err(DomainError::Conflict(
+                        "Công việc này đã tồn tại".to_string(),
+                    ));
+                }
+                return Err(DomainError::Infrastructure(format!(
+                    "insert task failed: {err}"
+                )));
+            }
+
+            return Ok(task.clone());
+        }
+
         let mut tx = self
             .pool
             .begin()
@@ -216,7 +268,11 @@ impl TaskRepository for PgTaskRepo {
         .await;
 
         if let Err(err) = insert_res {
+            let _ = tx.rollback().await;
             if is_unique_violation(&err) {
+                if let Some(existing) = self.find_task_by_id(task.user_id, task.id, false).await? {
+                    return Ok(existing);
+                }
                 return Err(DomainError::Conflict(
                     "Công việc này đã tồn tại".to_string(),
                 ));
@@ -583,7 +639,7 @@ impl TaskRepository for PgTaskRepo {
                    template_due_time, template_reminder_minutes, created_at, updated_at, deleted_at
             FROM recurrence_rules
             WHERE user_id = $1 AND deleted_at IS NULL
-            ORDER BY created_at DESC
+            ORDER BY created_at DESC, id DESC
             "#,
         )
         .bind(user_id)
@@ -592,6 +648,57 @@ impl TaskRepository for PgTaskRepo {
         .map_err(|e| DomainError::Infrastructure(format!("list_recurrence_rules failed: {e}")))?;
 
         rows.iter().map(map_recurrence_row).collect()
+    }
+
+    async fn list_recurrence_rules_paginated(
+        &self,
+        user_id: Uuid,
+        pagination: PaginationParams,
+    ) -> Result<Page<RecurrenceRule>, DomainError> {
+        let count_fut = sqlx::query(
+            r#"
+            SELECT COUNT(*) AS cnt
+            FROM recurrence_rules
+            WHERE user_id = $1 AND deleted_at IS NULL
+            "#,
+        )
+        .bind(user_id)
+        .fetch_one(&self.pool);
+
+        let rows_fut = sqlx::query(
+            r#"
+            SELECT id, user_id, rule_type, weekdays, day_of_month, nth_week, nth_weekday,
+                   interval_days, start_date, end_date, template_title, template_priority,
+                   template_due_time, template_reminder_minutes, created_at, updated_at, deleted_at
+            FROM recurrence_rules
+            WHERE user_id = $1 AND deleted_at IS NULL
+            ORDER BY created_at DESC, id DESC
+            LIMIT $2 OFFSET $3
+            "#,
+        )
+        .bind(user_id)
+        .bind(i64::from(pagination.limit))
+        .bind(i64::from(pagination.offset))
+        .fetch_all(&self.pool);
+
+        let (count_row, rows) = tokio::try_join!(count_fut, rows_fut).map_err(|e| {
+            DomainError::Infrastructure(format!("list_recurrence_rules_paginated failed: {e}"))
+        })?;
+
+        let total_i64: i64 = count_row
+            .try_get("cnt")
+            .map_err(|e| DomainError::Infrastructure(e.to_string()))?;
+        let items = rows
+            .iter()
+            .map(map_recurrence_row)
+            .collect::<Result<Vec<_>, _>>()?;
+
+        Ok(Page {
+            items,
+            total: u64::try_from(total_i64.max(0)).unwrap_or(0),
+            limit: pagination.limit,
+            offset: pagination.offset,
+        })
     }
 
     async fn find_recurrence_rule_by_id(

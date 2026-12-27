@@ -43,6 +43,12 @@ pub struct TodayQuery {
     pub date: NaiveDate,
 }
 
+#[derive(Debug, Default, Deserialize)]
+pub struct PaginationQuery {
+    pub limit: Option<u32>,
+    pub offset: Option<u32>,
+}
+
 #[derive(Debug, Deserialize)]
 pub struct RecurrenceRuleInputDto {
     pub rule_type: RecurrenceRuleType,

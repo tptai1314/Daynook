@@ -1,9 +1,9 @@
 use std::str::FromStr;
 
 use axum::extract::{Path, Query, State};
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use axum::Json;
-use chrono::{NaiveDate, Utc};
+use chrono::NaiveDate;
 use chrono_tz::Tz;
 use uuid::Uuid;
 
@@ -11,7 +11,7 @@ use crate::domain::auth::DEFAULT_TIMEZONE;
 use crate::domain::task::{select_up_next_task, TaskPriority};
 use crate::presentation::dto::task_dto::{
     parse_optional_time, CreateSubtaskRequestDto, CreateTaskRequestDto, DailyNoteResponseDto,
-    MovedBacklogTaskDto, RecurrenceRuleResponseDto, ReorderTasksRequestDto,
+    MovedBacklogTaskDto, PaginationQuery, RecurrenceRuleResponseDto, ReorderTasksRequestDto,
     RolloverBacklogRequestDto, RolloverBacklogResponseDto, SubtaskResponseDto, TaskResponseDto,
     TodayQuery, TodayViewResponseDto, UpdateRecurrenceRuleRequestDto, UpdateSubtaskRequestDto,
     UpdateTaskRequestDto, UpsertDailyNoteRequestDto,
@@ -39,7 +39,7 @@ pub async fn get_today(
     let tz = Tz::from_str(&profile.timezone)
         .or_else(|_| Tz::from_str(DEFAULT_TIMEZONE))
         .unwrap_or(chrono_tz::UTC);
-    let now_local = Utc::now().with_timezone(&tz);
+    let now_local = state.clock.now_utc().with_timezone(&tz);
     if now_local.date_naive() == query.date {
         view.up_next_task = select_up_next_task(&view.tasks, Some(now_local.time()));
     }
@@ -231,16 +231,32 @@ pub async fn delete_subtask(
 pub async fn list_recurrence_rules(
     State(state): State<AppState>,
     auth_user: AuthenticatedUser,
-) -> Result<Json<Vec<RecurrenceRuleResponseDto>>, ApiError> {
-    let rules = state
+    Query(pagination): Query<PaginationQuery>,
+) -> Result<(HeaderMap, Json<Vec<RecurrenceRuleResponseDto>>), ApiError> {
+    let page = state
         .task_service
-        .list_recurrence_rules(auth_user.user_id)
+        .list_recurrence_rules_paginated(auth_user.user_id, pagination.limit, pagination.offset)
         .await?;
-    Ok(Json(
-        rules
-            .into_iter()
-            .map(RecurrenceRuleResponseDto::from)
-            .collect(),
+
+    let mut headers = HeaderMap::new();
+    if let Ok(val) = HeaderValue::from_str(&page.total.to_string()) {
+        headers.insert(HeaderName::from_static("x-total-count"), val);
+    }
+    if let Ok(val) = HeaderValue::from_str(&page.limit.to_string()) {
+        headers.insert(HeaderName::from_static("x-page-limit"), val);
+    }
+    if let Ok(val) = HeaderValue::from_str(&page.offset.to_string()) {
+        headers.insert(HeaderName::from_static("x-page-offset"), val);
+    }
+
+    Ok((
+        headers,
+        Json(
+            page.items
+                .into_iter()
+                .map(RecurrenceRuleResponseDto::from)
+                .collect(),
+        ),
     ))
 }
 

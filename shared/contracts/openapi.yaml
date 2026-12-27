@@ -89,6 +89,8 @@ paths:
                 $ref: "#/components/schemas/UserProfile"
         "401":
           $ref: "#/components/responses/UnauthorizedError"
+        "429":
+          $ref: "#/components/responses/RateLimitError"
 
   /auth/refresh:
     post:
@@ -160,6 +162,8 @@ paths:
       responses:
         "202":
           description: Reset link dispatched if account exists
+        "429":
+          $ref: "#/components/responses/RateLimitError"
 
   /auth/reset-password:
     post:
@@ -186,6 +190,8 @@ paths:
           description: Password reset successful
         "400":
           $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/RateLimitError"
 
   # ───────────────────────── PREFERENCES ──────────────────────────
   /preferences:
@@ -454,10 +460,30 @@ paths:
   /recurrence-rules:
     get:
       tags: [Tasks]
-      summary: List active recurring task rules for the authenticated user
+      summary: List active recurring task rules for the authenticated user (paginated, deterministic sort)
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
       responses:
         "200":
           description: Recurrence rules list
+          headers:
+            X-Total-Count:
+              schema:
+                type: integer
           content:
             application/json:
               schema:
@@ -1344,6 +1370,16 @@ components:
             $ref: "#/components/schemas/ErrorResponse"
     ConflictError:
       description: Resource already exists
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    RateLimitError:
+      description: Too many attempts within the rate-limit window
+      headers:
+        Retry-After:
+          schema:
+            type: integer
       content:
         application/json:
           schema:

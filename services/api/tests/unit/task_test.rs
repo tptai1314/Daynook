@@ -874,3 +874,109 @@ async fn rollover_duplicate_restore_reorder_and_daily_note_behave_as_specified()
         .await;
     assert!(matches!(too_long_note, Err(DomainError::Validation { .. })));
 }
+
+#[tokio::test]
+async fn create_task_is_idempotent_on_client_id_retry_and_recurrence_list_paginates() {
+    let repo = Arc::new(FakeTaskRepo::default());
+    let service = TaskService::new(repo);
+    let uid = Uuid::new_v4();
+    let today = d(2026, 12, 27);
+    let client_task_id = Uuid::new_v4();
+
+    // First creation with client-provided UUID
+    let first = service
+        .create_task(
+            uid,
+            CreateTaskCommand {
+                id: Some(client_task_id),
+                title: "Gửi email xác nhận".to_string(),
+                scheduled_date: today,
+                due_time: None,
+                priority: TaskPriority::Normal,
+                reminder_minutes: None,
+                recurrence: None,
+                subtasks: vec![],
+            },
+        )
+        .await
+        .unwrap_or_else(|e| panic!("first create failed: {e}"));
+
+    // Retrying with the exact same UUID returns the existing task without creating duplicates
+    let retry = service
+        .create_task(
+            uid,
+            CreateTaskCommand {
+                id: Some(client_task_id),
+                title: "Gửi email xác nhận".to_string(),
+                scheduled_date: today,
+                due_time: None,
+                priority: TaskPriority::Normal,
+                reminder_minutes: None,
+                recurrence: None,
+                subtasks: vec![],
+            },
+        )
+        .await
+        .unwrap_or_else(|e| panic!("idempotent retry failed: {e}"));
+
+    assert_eq!(first.id, retry.id);
+    let view = service
+        .get_today_view(uid, today, None)
+        .await
+        .unwrap_or_else(|e| panic!("today view failed: {e}"));
+    assert_eq!(view.tasks.len(), 1);
+
+    // Seed 3 recurring rules and test pagination + server-side MAX_PAGE_LIMIT=100 clamping
+    for i in 1..=3 {
+        let _ = service
+            .create_task(
+                uid,
+                CreateTaskCommand {
+                    id: None,
+                    title: format!("Việc lặp {i}"),
+                    scheduled_date: today,
+                    due_time: None,
+                    priority: TaskPriority::Normal,
+                    reminder_minutes: None,
+                    recurrence: Some(RecurrenceRuleCommand {
+                        rule_type: RecurrenceRuleType::EveryNDays,
+                        weekdays: None,
+                        day_of_month: None,
+                        nth_week: None,
+                        nth_weekday: None,
+                        interval_days: Some(i),
+                        start_date: today,
+                        end_date: None,
+                    }),
+                    subtasks: vec![],
+                },
+            )
+            .await
+            .unwrap_or_else(|e| panic!("seed rule {i} failed: {e}"));
+    }
+
+    // limit = 0 must be rejected
+    assert!(matches!(
+        service
+            .list_recurrence_rules_paginated(uid, Some(0), Some(0))
+            .await,
+        Err(DomainError::Validation { .. })
+    ));
+
+    // limit = 500 is clamped to 100 on server
+    let clamped = service
+        .list_recurrence_rules_paginated(uid, Some(500), Some(0))
+        .await
+        .unwrap_or_else(|e| panic!("clamped page failed: {e}"));
+    assert_eq!(clamped.limit, 100);
+    assert_eq!(clamped.total, 3);
+    assert_eq!(clamped.items.len(), 3);
+
+    // Slice page: limit = 2, offset = 1 -> returns 2 items with total = 3
+    let slice = service
+        .list_recurrence_rules_paginated(uid, Some(2), Some(1))
+        .await
+        .unwrap_or_else(|e| panic!("slice page failed: {e}"));
+    assert_eq!(slice.total, 3);
+    assert_eq!(slice.items.len(), 2);
+}

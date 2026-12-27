@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use axum::http::StatusCode;
+use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde::Serialize;
@@ -20,6 +20,7 @@ pub struct ErrorResponseBody {
 pub struct ApiError {
     status: StatusCode,
     body: ErrorResponseBody,
+    retry_after_seconds: Option<u64>,
 }
 
 impl ApiError {
@@ -31,6 +32,7 @@ impl ApiError {
                 message: "Yêu cầu bị từ chối vì thiếu tiêu đề bảo mật hợp lệ.".to_string(),
                 field_errors: None,
             },
+            retry_after_seconds: None,
         }
     }
 
@@ -42,6 +44,7 @@ impl ApiError {
                 message: message.into(),
                 field_errors: None,
             },
+            retry_after_seconds: None,
         }
     }
 }
@@ -63,6 +66,7 @@ impl From<DomainError> for ApiError {
                         Some(field_errors)
                     },
                 },
+                retry_after_seconds: None,
             },
             DomainError::Unauthorized(message) => Self {
                 status: StatusCode::UNAUTHORIZED,
@@ -71,6 +75,7 @@ impl From<DomainError> for ApiError {
                     message,
                     field_errors: None,
                 },
+                retry_after_seconds: None,
             },
             DomainError::Forbidden(message) => Self {
                 status: StatusCode::FORBIDDEN,
@@ -79,6 +84,7 @@ impl From<DomainError> for ApiError {
                     message,
                     field_errors: None,
                 },
+                retry_after_seconds: None,
             },
             DomainError::NotFound(message) => Self {
                 status: StatusCode::NOT_FOUND,
@@ -87,6 +93,7 @@ impl From<DomainError> for ApiError {
                     message,
                     field_errors: None,
                 },
+                retry_after_seconds: None,
             },
             DomainError::Conflict(message) => Self {
                 status: StatusCode::CONFLICT,
@@ -95,6 +102,19 @@ impl From<DomainError> for ApiError {
                     message,
                     field_errors: None,
                 },
+                retry_after_seconds: None,
+            },
+            DomainError::TooManyRequests {
+                message,
+                retry_after_seconds,
+            } => Self {
+                status: StatusCode::TOO_MANY_REQUESTS,
+                body: ErrorResponseBody {
+                    code: "RATE_LIMITED",
+                    message,
+                    field_errors: None,
+                },
+                retry_after_seconds: Some(retry_after_seconds),
             },
             DomainError::Infrastructure(internal_detail) => {
                 // Log internal error internally without leaking stack traces or DB internals to clients.
@@ -106,6 +126,7 @@ impl From<DomainError> for ApiError {
                         message: "Đã xảy ra lỗi hệ thống. Vui lòng thử lại sau.".to_string(),
                         field_errors: None,
                     },
+                    retry_after_seconds: None,
                 }
             }
         }
@@ -114,6 +135,12 @@ impl From<DomainError> for ApiError {
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        (self.status, Json(self.body)).into_response()
+        let mut response = (self.status, Json(self.body)).into_response();
+        if let Some(secs) = self.retry_after_seconds {
+            if let Ok(val) = HeaderValue::from_str(&secs.to_string()) {
+                response.headers_mut().insert(header::RETRY_AFTER, val);
+            }
+        }
+        response
     }
 }

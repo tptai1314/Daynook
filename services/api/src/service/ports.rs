@@ -6,6 +6,7 @@ use crate::domain::auth::{
     DefaultLifeAreaSeed, DefaultPreferencesSeed, PasswordResetTokenRecord, RefreshTokenRecord, User,
 };
 use crate::domain::error::DomainError;
+use crate::domain::pagination::{Page, PaginationParams};
 use crate::domain::task::{DailyNote, MovedBacklogTask, RecurrenceRule, Subtask, Task};
 
 /// Clean Architecture Repository Port for authentication, users, tokens, and zero-setup seeding.
@@ -176,6 +177,24 @@ pub trait TaskRepository: Send + Sync {
     ) -> Result<RecurrenceRule, DomainError>;
 
     async fn list_recurrence_rules(&self, user_id: Uuid) -> Result<Vec<RecurrenceRule>, DomainError>;
+
+    async fn list_recurrence_rules_paginated(
+        &self,
+        user_id: Uuid,
+        pagination: PaginationParams,
+    ) -> Result<Page<RecurrenceRule>, DomainError> {
+        let all = self.list_recurrence_rules(user_id).await?;
+        let total = u64::try_from(all.len()).unwrap_or(0);
+        let start = usize::try_from(pagination.offset).unwrap_or(usize::MAX);
+        let limit = usize::try_from(pagination.limit).unwrap_or(50);
+        let items = all.into_iter().skip(start).take(limit).collect();
+        Ok(Page {
+            items,
+            total,
+            limit: pagination.limit,
+            offset: pagination.offset,
+        })
+    }
 
     async fn find_recurrence_rule_by_id(
         &self,

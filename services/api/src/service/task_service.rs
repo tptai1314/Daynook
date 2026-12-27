@@ -1,9 +1,11 @@
 use std::sync::Arc;
 
-use chrono::{NaiveDate, NaiveTime, Utc};
+use chrono::{NaiveDate, NaiveTime};
 use uuid::Uuid;
 
+use crate::domain::clock::{Clock, SystemClock};
 use crate::domain::error::DomainError;
+use crate::domain::pagination::{Page, PaginationParams};
 use crate::domain::task::{
     calculate_completion_pct, compute_parent_completion_from_subtasks, recurrence_matches_date,
     select_up_next_task, smart_sort_today_tasks, task_belongs_to_reorder_group,
@@ -71,11 +73,16 @@ pub struct UpdateRecurrenceRuleCommand {
 
 pub struct TaskService {
     task_repo: Arc<dyn TaskRepository>,
+    clock: Arc<dyn Clock>,
 }
 
 impl TaskService {
     pub fn new(task_repo: Arc<dyn TaskRepository>) -> Self {
-        Self { task_repo }
+        Self::with_clock(task_repo, Arc::new(SystemClock))
+    }
+
+    pub fn with_clock(task_repo: Arc<dyn TaskRepository>, clock: Arc<dyn Clock>) -> Self {
+        Self { task_repo, clock }
     }
 
     /// Assembles the Today view with parallelized DB reads: fetches recurrence rules,
@@ -94,7 +101,7 @@ impl TaskService {
             self.task_repo.get_daily_note(user_id, date),
         )?;
 
-        let now = Utc::now();
+        let now = self.clock.now_utc();
         for rule in rules {
             if !recurrence_matches_date(&rule, date) {
                 continue;
@@ -170,7 +177,19 @@ impl TaskService {
             validated_subtask_titles.push(validate_title(raw_sub, "subtasks")?);
         }
 
-        let now = Utc::now();
+        // Idempotent retry protection: if client supplies an explicit `id` that was already
+        // created by this user, return the persisted task instead of creating a duplicate or failing.
+        if let Some(requested_id) = cmd.id {
+            if let Some(existing) = self
+                .task_repo
+                .find_task_by_id(user_id, requested_id, false)
+                .await?
+            {
+                return Ok(existing);
+            }
+        }
+
+        let now = self.clock.now_utc();
         let recurrence_rule_id = if let Some(rec_cmd) = cmd.recurrence {
             let rule = RecurrenceRule {
                 id: Uuid::new_v4(),
@@ -276,7 +295,7 @@ impl TaskService {
             task.reminder_minutes = validate_reminder_minutes(reminder)?;
         }
 
-        let now = Utc::now();
+        let now = self.clock.now_utc();
         let mut completion_changed = None;
         if let Some(is_completed) = cmd.is_completed {
             if task.is_completed != is_completed {
@@ -307,7 +326,7 @@ impl TaskService {
     pub async fn delete_task(&self, user_id: Uuid, task_id: Uuid) -> Result<(), DomainError> {
         let deleted = self
             .task_repo
-            .soft_delete_task(user_id, task_id, Utc::now())
+            .soft_delete_task(user_id, task_id, self.clock.now_utc())
             .await?;
         if !deleted {
             return Err(DomainError::NotFound("Không tìm thấy công việc".to_string()));
@@ -317,7 +336,7 @@ impl TaskService {
 
     pub async fn restore_task(&self, user_id: Uuid, task_id: Uuid) -> Result<Task, DomainError> {
         self.task_repo
-            .restore_task(user_id, task_id, Utc::now())
+            .restore_task(user_id, task_id, self.clock.now_utc())
             .await?
             .ok_or_else(|| {
                 DomainError::NotFound("Không tìm thấy công việc để khôi phục".to_string())
@@ -331,7 +350,7 @@ impl TaskService {
             .await?
             .ok_or_else(|| DomainError::NotFound("Không tìm thấy công việc".to_string()))?;
 
-        let now = Utc::now();
+        let now = self.clock.now_utc();
         let new_task_id = Uuid::new_v4();
 
         let existing_today = self
@@ -425,7 +444,7 @@ impl TaskService {
         }
 
         self.task_repo
-            .update_task_orders(user_id, &orders, Utc::now())
+            .update_task_orders(user_id, &orders, self.clock.now_utc())
             .await
     }
 
@@ -435,7 +454,7 @@ impl TaskService {
         target_date: NaiveDate,
     ) -> Result<Vec<MovedBacklogTask>, DomainError> {
         self.task_repo
-            .rollover_backlog(user_id, target_date, Utc::now())
+            .rollover_backlog(user_id, target_date, self.clock.now_utc())
             .await
     }
 
@@ -466,7 +485,7 @@ impl TaskService {
             .unwrap_or(0)
             + 1;
 
-        let now = Utc::now();
+        let now = self.clock.now_utc();
         let subtask = Subtask {
             id: Uuid::new_v4(),
             task_id,
@@ -510,7 +529,7 @@ impl TaskService {
             .await?
             .ok_or_else(|| DomainError::NotFound("Không tìm thấy công việc".to_string()))?;
 
-        let now = Utc::now();
+        let now = self.clock.now_utc();
         let target_sub = parent
             .subtasks
             .iter_mut()
@@ -562,7 +581,7 @@ impl TaskService {
         task_id: Uuid,
         subtask_id: Uuid,
     ) -> Result<(), DomainError> {
-        let now = Utc::now();
+        let now = self.clock.now_utc();
         let deleted = self
             .task_repo
             .soft_delete_subtask(user_id, task_id, subtask_id, now)
@@ -605,6 +624,18 @@ impl TaskService {
         user_id: Uuid,
     ) -> Result<Vec<RecurrenceRule>, DomainError> {
         self.task_repo.list_recurrence_rules(user_id).await
+    }
+
+    pub async fn list_recurrence_rules_paginated(
+        &self,
+        user_id: Uuid,
+        raw_limit: Option<u32>,
+        raw_offset: Option<u32>,
+    ) -> Result<Page<RecurrenceRule>, DomainError> {
+        let pagination = PaginationParams::from_optional(raw_limit, raw_offset)?;
+        self.task_repo
+            .list_recurrence_rules_paginated(user_id, pagination)
+            .await
     }
 
     pub async fn update_recurrence_rule(
@@ -654,7 +685,7 @@ impl TaskService {
         }
 
         validate_recurrence_rule(&rule)?;
-        rule.updated_at = Utc::now();
+        rule.updated_at = self.clock.now_utc();
 
         self.task_repo.update_recurrence_rule(&rule).await
     }
@@ -666,7 +697,7 @@ impl TaskService {
     ) -> Result<(), DomainError> {
         let stopped = self
             .task_repo
-            .soft_delete_recurrence_rule(user_id, rule_id, Utc::now())
+            .soft_delete_recurrence_rule(user_id, rule_id, self.clock.now_utc())
             .await?;
         if !stopped {
             return Err(DomainError::NotFound(
@@ -688,7 +719,7 @@ impl TaskService {
             user_id,
             note_date,
             content: content.to_string(),
-            updated_at: Utc::now(),
+            updated_at: self.clock.now_utc(),
         };
         self.task_repo.upsert_daily_note(&note).await
     }
@@ -700,7 +731,7 @@ impl TaskService {
         date: NaiveDate,
     ) -> Result<(), DomainError> {
         let rules = self.task_repo.list_recurrence_rules(user_id).await?;
-        let now = Utc::now();
+        let now = self.clock.now_utc();
 
         for rule in rules {
             if !recurrence_matches_date(&rule, date) {
