@@ -52,6 +52,83 @@ export interface RolloverBacklogResponse {
   moved_tasks: MovedBacklogTask[];
 }
 
+export interface Habit {
+  id: string;
+  name: string;
+  habit_type: "tick" | "numeric";
+  schedule_type: "daily" | "weekly_days" | "every_n_days";
+  schedule_weekdays: number[] | null;
+  schedule_interval_days: number | null;
+  start_date: string;
+  unit: string | null;
+  target_mode: "min" | "max" | "exact" | null;
+  target_value: number | null;
+  sort_order: number;
+}
+
+export interface HabitLogCell {
+  log_date: string;
+  is_scheduled: boolean;
+  is_checked: boolean | null;
+  numeric_value: number | null;
+  is_completed: boolean;
+}
+
+export interface HabitMonthItem {
+  habit: Habit;
+  logs: HabitLogCell[];
+  fair_completion_pct: number | null;
+  scheduled_days: number;
+  completed_days: number;
+  longest_streak: number;
+  distance_to_target: number | null;
+  latest_numeric_value: number | null;
+}
+
+export interface HabitMonthSummary {
+  overall_completion_pct: number | null;
+  longest_streak: number;
+  most_consistent_habit_name: string | null;
+}
+
+export interface HabitMonthResponse {
+  month: string;
+  habits: HabitMonthItem[];
+  summary: HabitMonthSummary;
+}
+
+export interface CreateHabitPayload {
+  name: string;
+  habit_type: "tick" | "numeric";
+  schedule_type: "daily" | "weekly_days" | "every_n_days";
+  schedule_weekdays?: number[];
+  schedule_interval_days?: number;
+  start_date: string;
+  unit?: string;
+  target_mode?: "min" | "max" | "exact";
+  target_value?: number;
+}
+
+export interface UpdateHabitPayload {
+  name?: string;
+  schedule_type?: "daily" | "weekly_days" | "every_n_days";
+  schedule_weekdays?: number[];
+  schedule_interval_days?: number;
+  start_date?: string;
+  unit?: string | null;
+  target_mode?: "min" | "max" | "exact";
+  target_value?: number;
+  sort_order?: number;
+  is_archived?: boolean;
+}
+
+export interface BulkHabitLogEntry {
+  habit_id: string;
+  log_date: string;
+  is_checked: boolean | null;
+  numeric_value: number | null;
+}
+
 export const CSRF_HEADER_NAME = "X-Requested-With";
 export const CSRF_HEADER_VALUE = "Daynook";
 
@@ -471,6 +548,32 @@ export function createApiClient(options: ApiClientOptions = {}) {
       deleteYearlyMonthItem: (itemId: string) =>
         request<void>(`/plans/yearly/items/${encodeURIComponent(itemId)}`, {
           method: "DELETE",
+        }),
+    },
+    habits: {
+      getMonth: (month: string) =>
+        request<HabitMonthResponse>(
+          `/habits?month=${encodeURIComponent(month)}`,
+          { method: "GET" }
+        ),
+      create: (body: CreateHabitPayload) =>
+        request<Habit>("/habits", {
+          method: "POST",
+          body: JSON.stringify(body),
+        }),
+      update: (habitId: string, body: UpdateHabitPayload) =>
+        request<Habit>(`/habits/${encodeURIComponent(habitId)}`, {
+          method: "PATCH",
+          body: JSON.stringify(body),
+        }),
+      delete: (habitId: string) =>
+        request<void>(`/habits/${encodeURIComponent(habitId)}`, {
+          method: "DELETE",
+        }),
+      bulkUpsertLogs: (entries: BulkHabitLogEntry[]) =>
+        request<{ updated_count: number }>("/habits/logs/bulk", {
+          method: "PUT",
+          body: JSON.stringify({ entries }),
         }),
     },
   };
