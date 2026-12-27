@@ -13,6 +13,7 @@ interface FireworksEffectProps {
 /**
  * Triggers a celebratory confetti burst when daily task completion transitions
  * to 100% (with at least 1 task), without re-firing on unchanged reloads.
+ * Respects `prefers-reduced-motion: reduce` by suppressing particle motion.
  */
 export function FireworksEffect({
   completionPct,
@@ -33,6 +34,15 @@ export function FireworksEffect({
     prevStateRef.current = { dateKey, wasPerfect: isPerfect };
 
     if (!transitionedToPerfect) {
+      return;
+    }
+
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    if (prefersReducedMotion) {
       return;
     }
 

@@ -118,6 +118,7 @@ export interface paths {
                     };
                 };
                 401: components["responses"]["UnauthorizedError"];
+                429: components["responses"]["RateLimitError"];
             };
         };
         delete?: never;
@@ -305,6 +306,7 @@ export interface paths {
                     };
                     content?: never;
                 };
+                429: components["responses"]["RateLimitError"];
             };
         };
         delete?: never;
@@ -347,6 +349,7 @@ export interface paths {
                     content?: never;
                 };
                 400: components["responses"]["ValidationError"];
+                429: components["responses"]["RateLimitError"];
             };
         };
         delete?: never;
@@ -845,10 +848,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List active recurring task rules for the authenticated user */
+        /** List active recurring task rules for the authenticated user (paginated, deterministic sort) */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    limit?: number;
+                    offset?: number;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -858,6 +864,7 @@ export interface paths {
                 /** @description Recurrence rules list */
                 200: {
                     headers: {
+                        "X-Total-Count"?: number;
                         [name: string]: unknown;
                     };
                     content: {
@@ -2774,6 +2781,16 @@ export interface components {
         /** @description Resource already exists */
         ConflictError: {
             headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
+        /** @description Too many attempts within the rate-limit window */
+        RateLimitError: {
+            headers: {
+                "Retry-After"?: number;
                 [name: string]: unknown;
             };
             content: {

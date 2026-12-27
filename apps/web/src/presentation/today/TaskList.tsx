@@ -46,6 +46,8 @@ import {
   shiftIsoDate,
   taskTitleSchema,
 } from "@/domain/task";
+import { ConfirmDialog } from "@/presentation/shared/ConfirmDialog";
+import { EmptyStateCard } from "@/presentation/shared/FeedbackStates";
 import { TaskCheckbox } from "@/presentation/shared/TaskCheckbox";
 import type {
   CreateTaskRequest,
@@ -493,10 +495,10 @@ export function TaskList({
 
       {/* Empty state */}
       {tasks.length === 0 && (
-        <div className="dn-card p-8 text-center text-sm text-[var(--text-secondary)]">
-          Chưa có công việc nào cho ngày này. Hãy thêm việc đầu tiên ở ô phía
-          trên nhé!
-        </div>
+        <EmptyStateCard
+          title="Chưa có công việc nào trong ngày"
+          description="Gõ tiêu đề công việc vào ô phía trên và nhấn Thêm việc (hoặc phím Enter) để bắt đầu ngày mới thật gọn gàng."
+        />
       )}
 
       {/* Group 1: Urgent / Important (6-dot DnD allowed) */}
@@ -941,6 +943,8 @@ function RecurrenceManagerModal({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState("");
   const [editEndDate, setEditEndDate] = useState("");
+  const [confirmStopRule, setConfirmStopRule] =
+    useState<RecurrenceRule | null>(null);
 
   function beginEdit(rule: RecurrenceRule) {
     setEditingId(rule.id);
@@ -1038,7 +1042,7 @@ function RecurrenceManagerModal({
                       </button>
                       <button
                         type="button"
-                        onClick={() => void onStop(rule.id)}
+                        onClick={() => setConfirmStopRule(rule)}
                         className="font-medium text-[var(--danger)] hover:underline"
                       >
                         Dừng lặp
@@ -1051,6 +1055,25 @@ function RecurrenceManagerModal({
           </div>
         )}
       </div>
+
+      <ConfirmDialog
+        open={confirmStopRule !== null}
+        title="Dừng quy tắc lặp lại này?"
+        description={
+          confirmStopRule
+            ? `Quy tắc "${confirmStopRule.template_title}" sẽ ngừng tự động sinh công việc mới từ nay về sau (các công việc đã hoàn thành trước đây vẫn được giữ nguyên). Thao tác này không thể hoàn tác.`
+            : ""
+        }
+        confirmLabel="Dừng lặp vĩnh viễn"
+        cancelLabel="Giữ lại"
+        tone="danger"
+        onCancel={() => setConfirmStopRule(null)}
+        onConfirm={async () => {
+          if (!confirmStopRule) return;
+          await onStop(confirmStopRule.id);
+          setConfirmStopRule(null);
+        }}
+      />
     </div>
   );
 }

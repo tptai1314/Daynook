@@ -52,7 +52,7 @@ export function TaskCheckbox({
       {isSketch ? (
         <span
           aria-hidden="true"
-          className="relative flex h-6 w-6 shrink-0 items-center justify-center transition-transform duration-150 group-active:scale-90"
+          className="relative flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition-transform duration-150 group-focus-within:ring-2 group-focus-within:ring-[var(--accent-primary)] group-focus-within:ring-offset-1 group-active:scale-90"
         >
           <svg
             viewBox="0 0 28 28"
@@ -85,7 +85,7 @@ export function TaskCheckbox({
       ) : (
         <span
           aria-hidden="true"
-          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors duration-150 ${
+          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors duration-150 group-focus-within:ring-2 group-focus-within:ring-[var(--accent-primary)] group-focus-within:ring-offset-1 ${
             checked
               ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] text-white"
               : "border-[var(--border-subtle)] bg-[var(--bg-surface)] group-hover:border-[var(--accent-primary)]"

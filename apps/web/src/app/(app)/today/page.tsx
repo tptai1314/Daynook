@@ -19,6 +19,10 @@ import {
   selectUpNextTask,
   shiftIsoDate,
 } from "@/domain/task";
+import {
+  ErrorStateCard,
+  TodaySkeleton,
+} from "@/presentation/shared/FeedbackStates";
 import { FireworksEffect } from "@/presentation/shared/FireworksEffect";
 import { DailyNoteCard } from "@/presentation/today/DailyNoteCard";
 import { TaskList } from "@/presentation/today/TaskList";
@@ -74,7 +78,9 @@ export default function TodayPage() {
   const {
     data: todayView,
     isLoading,
+    isFetching,
     error,
+    refetch: refetchToday,
   } = useQuery({
     queryKey: todayQueryKey,
     queryFn: () => apiClient.today.getView(selectedDate),
@@ -557,18 +563,19 @@ export default function TodayPage() {
       />
 
       {error && (
-        <div
-          role="alert"
-          className="dn-card border-[var(--danger)] p-4 text-sm text-[var(--danger)]"
-        >
-          Không thể tải dữ liệu hôm nay. Vui lòng kiểm tra kết nối máy chủ API.
-        </div>
+        <ErrorStateCard
+          message={
+            error instanceof Error
+              ? error.message
+              : "Không thể tải dữ liệu hôm nay. Vui lòng kiểm tra kết nối máy chủ API."
+          }
+          onRetry={() => void refetchToday()}
+          isRetrying={isFetching}
+        />
       )}
 
       {isLoading ? (
-        <div className="dn-card p-8 text-center text-sm text-[var(--text-secondary)]">
-          Đang mở danh sách công việc...
-        </div>
+        <TodaySkeleton />
       ) : (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
           <div className="lg:col-span-2">

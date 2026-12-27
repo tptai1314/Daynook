@@ -33,18 +33,23 @@ export class ApiClientError extends Error {
   public readonly status: number;
   public readonly code: string;
   public readonly fieldErrors?: Record<string, string>;
+  public readonly requestId?: string;
+  public readonly retryAfterSeconds?: number;
 
   constructor(
     status: number,
     code: string,
     message: string,
-    fieldErrors?: Record<string, string>
+    fieldErrors?: Record<string, string>,
+    meta?: { requestId?: string; retryAfterSeconds?: number }
   ) {
     super(message);
     this.name = "ApiClientError";
     this.status = status;
     this.code = code;
     this.fieldErrors = fieldErrors;
+    this.requestId = meta?.requestId;
+    this.retryAfterSeconds = meta?.retryAfterSeconds;
   }
 }
 
@@ -132,11 +137,21 @@ export function createApiClient(options: ApiClientOptions = {}) {
 
     if (!response.ok) {
       const errorPayload = await safeParseJson<ErrorResponse>(response);
+      const requestId = response.headers.get("x-request-id") ?? undefined;
+      const retryRaw = response.headers.get("retry-after");
+      const retryAfterSeconds = retryRaw ? Number(retryRaw) : undefined;
       throw new ApiClientError(
         response.status,
         errorPayload?.code ?? "HTTP_ERROR",
         errorPayload?.message ?? "Không thể kết nối tới máy chủ Daynook.",
-        errorPayload?.field_errors
+        errorPayload?.field_errors,
+        {
+          requestId,
+          retryAfterSeconds:
+            retryAfterSeconds !== undefined && !Number.isNaN(retryAfterSeconds)
+              ? retryAfterSeconds
+              : undefined,
+        }
       );
     }
 
@@ -249,8 +264,20 @@ export function createApiClient(options: ApiClientOptions = {}) {
           `/tasks/${encodeURIComponent(taskId)}/subtasks/${encodeURIComponent(subtaskId)}`,
           { method: "DELETE" }
         ),
-      listRecurrenceRules: () =>
-        request<RecurrenceRule[]>("/recurrence-rules", { method: "GET" }),
+      listRecurrenceRules: (params?: { limit?: number; offset?: number }) => {
+        const search = new URLSearchParams();
+        if (params?.limit !== undefined) {
+          search.set("limit", String(params.limit));
+        }
+        if (params?.offset !== undefined) {
+          search.set("offset", String(params.offset));
+        }
+        const qs = search.toString();
+        return request<RecurrenceRule[]>(
+          `/recurrence-rules${qs ? `?${qs}` : ""}`,
+          { method: "GET" }
+        );
+      },
       updateRecurrenceRule: (
         ruleId: string,
         body: UpdateRecurrenceRuleRequest
