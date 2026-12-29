@@ -1,261 +1,255 @@
 "use client";
 
-import React from "react";
-import { Apple, Flower2, Sprout, TreePine, Trees } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import { Box, Droplets, Layers, Sparkles, TreePine } from "lucide-react";
 
+import { formatFocusMinutesLabel } from "@/domain/focus";
 import {
-  FOREST_STAGES,
-  formatFocusMinutesLabel,
-  getForestStageInfo,
-  getNextStageProgressPct,
-} from "@/domain/focus";
-import type { ForestStage } from "@/repository/api-client";
-import { useTheme } from "@/service/theme-provider";
+  computeAvailableWaterDrops,
+  evaluateForestGrowth,
+  GROWTH_CYCLES,
+  MAX_WATERING_COUNT,
+  STAGE_NAMES,
+  STAGE_ORDER,
+  TREE_SPECIES,
+  type GrowthCycle,
+  type TreeRenderMode,
+  type TreeSpecies,
+  type TreeSpeciesId,
+} from "@/domain/forest";
+import { TreeArtwork } from "@/presentation/focus/TreeArtwork";
 
 export interface ForestDisplayProps {
-  todayTotalMinutes: number;
-  stage: ForestStage;
-}
-
-function HandDrawnStageSvg({ stage }: { stage: ForestStage }) {
-  return (
-    <svg
-      viewBox="0 0 180 140"
-      className="h-32 w-40"
-      role="img"
-      aria-label={`Minh họa cây giai đoạn ${stage}`}
-    >
-      {/* Paper soil mound */}
-      <path
-        d="M25 120 Q90 104 155 120"
-        fill="none"
-        stroke="var(--text-secondary)"
-        strokeWidth="2.5"
-        strokeLinecap="round"
-      />
-      <path
-        d="M42 126 Q90 116 138 126"
-        fill="none"
-        stroke="var(--border-subtle)"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-        strokeDasharray="4 4"
-      />
-
-      {stage === "seed" && (
-        <g>
-          <path
-            d="M84 109 C82 96 98 92 99 107 C99 115 86 116 84 109 Z"
-            fill="var(--accent-soft)"
-            stroke="var(--accent-primary)"
-            strokeWidth="2.5"
-          />
-          <path
-            d="M91 96 Q94 87 98 84"
-            fill="none"
-            stroke="var(--accent-primary)"
-            strokeWidth="2"
-            strokeLinecap="round"
-          />
-        </g>
-      )}
-
-      {stage === "sprout" && (
-        <g>
-          <path
-            d="M90 113 Q88 86 91 68"
-            fill="none"
-            stroke="var(--accent-primary)"
-            strokeWidth="3"
-            strokeLinecap="round"
-          />
-          <path
-            d="M90 80 C70 76 66 56 84 62 C91 65 92 73 90 80 Z"
-            fill="var(--accent-soft)"
-            stroke="var(--accent-primary)"
-            strokeWidth="2.4"
-          />
-          <path
-            d="M91 74 C110 66 116 48 97 54 C91 57 90 67 91 74 Z"
-            fill="var(--accent-primary)"
-            fillOpacity="0.28"
-            stroke="var(--accent-primary)"
-            strokeWidth="2.4"
-          />
-        </g>
-      )}
-
-      {stage === "bloom" && (
-        <g>
-          <path
-            d="M90 113 Q87 76 90 48"
-            fill="none"
-            stroke="var(--accent-primary)"
-            strokeWidth="3.2"
-            strokeLinecap="round"
-          />
-          <path
-            d="M89 88 C68 85 65 68 83 74"
-            fill="var(--accent-soft)"
-            stroke="var(--accent-primary)"
-            strokeWidth="2.3"
-          />
-          <path
-            d="M90 82 C111 78 114 61 95 68"
-            fill="var(--accent-soft)"
-            stroke="var(--accent-primary)"
-            strokeWidth="2.3"
-          />
-          <circle cx="90" cy="40" r="7" fill="var(--warning)" />
-          <circle cx="78" cy="44" r="7" fill="var(--accent-soft)" stroke="var(--accent-primary)" strokeWidth="2" />
-          <circle cx="102" cy="44" r="7" fill="var(--accent-soft)" stroke="var(--accent-primary)" strokeWidth="2" />
-          <circle cx="83" cy="31" r="7" fill="var(--accent-soft)" stroke="var(--accent-primary)" strokeWidth="2" />
-          <circle cx="97" cy="31" r="7" fill="var(--accent-soft)" stroke="var(--accent-primary)" strokeWidth="2" />
-        </g>
-      )}
-
-      {stage === "fruit" && (
-        <g>
-          <path
-            d="M90 113 L90 66"
-            stroke="var(--text-primary)"
-            strokeWidth="5"
-            strokeLinecap="round"
-          />
-          <path
-            d="M54 70 C44 46 66 24 90 26 C114 24 136 46 126 70 C118 84 62 84 54 70 Z"
-            fill="var(--accent-soft)"
-            stroke="var(--accent-primary)"
-            strokeWidth="2.8"
-          />
-          <circle cx="72" cy="54" r="6" fill="var(--danger)" />
-          <circle cx="104" cy="48" r="6" fill="var(--danger)" />
-          <circle cx="92" cy="66" r="6" fill="var(--warning)" />
-        </g>
-      )}
-
-      {stage === "forest" && (
-        <g>
-          {/* Left tree */}
-          <path d="M52 114 L52 76" stroke="var(--text-primary)" strokeWidth="3.5" strokeLinecap="round" />
-          <path
-            d="M34 80 L52 44 L70 80 Z"
-            fill="var(--accent-soft)"
-            stroke="var(--accent-primary)"
-            strokeWidth="2.4"
-            strokeLinejoin="round"
-          />
-          {/* Center tall tree */}
-          <path d="M90 113 L90 64" stroke="var(--text-primary)" strokeWidth="4.5" strokeLinecap="round" />
-          <path
-            d="M66 72 L90 22 L114 72 Z"
-            fill="var(--accent-primary)"
-            fillOpacity="0.25"
-            stroke="var(--accent-primary)"
-            strokeWidth="2.6"
-            strokeLinejoin="round"
-          />
-          {/* Right tree */}
-          <path d="M128 114 L128 78" stroke="var(--text-primary)" strokeWidth="3.5" strokeLinecap="round" />
-          <path
-            d="M110 82 L128 48 L146 82 Z"
-            fill="var(--accent-soft)"
-            stroke="var(--accent-primary)"
-            strokeWidth="2.4"
-            strokeLinejoin="round"
-          />
-          <circle cx="144" cy="28" r="8" fill="var(--warning)" fillOpacity="0.6" />
-        </g>
-      )}
-    </svg>
-  );
-}
-
-function BasicStageIcon({ stage }: { stage: ForestStage }) {
-  const cls = "h-14 w-14 text-[var(--accent-primary)]";
-  switch (stage) {
-    case "seed":
-      return <Sprout className="h-12 w-12 text-[var(--text-secondary)]" />;
-    case "sprout":
-      return <Sprout className={cls} />;
-    case "bloom":
-      return <Flower2 className={cls} />;
-    case "fruit":
-      return <Apple className={cls} />;
-    case "forest":
-      return <Trees className={cls} />;
-  }
+  cycle: GrowthCycle;
+  onChangeCycle: (cycle: GrowthCycle) => void;
+  cycleMinutes: number;
+  species: TreeSpecies;
+  onChangeSpecies: (speciesId: TreeSpeciesId) => void;
+  renderMode: TreeRenderMode;
+  onChangeRenderMode: (mode: TreeRenderMode) => void;
+  wateringCount: number;
+  onWaterTree: () => void;
 }
 
 export function ForestDisplay({
-  todayTotalMinutes,
-  stage,
+  cycle,
+  onChangeCycle,
+  cycleMinutes,
+  species,
+  onChangeSpecies,
+  renderMode,
+  onChangeRenderMode,
+  wateringCount,
+  onWaterTree,
 }: ForestDisplayProps) {
-  const { aestheticMode } = useTheme();
-  const stageInfo = getForestStageInfo(stage);
-  const progress = getNextStageProgressPct(todayTotalMinutes);
-  const currentIdx = FOREST_STAGES.findIndex((s) => s.stage === stage);
+  const [isWatering, setIsWatering] = useState(false);
+  const [growthPulseKey, setGrowthPulseKey] = useState(0);
+  const waterTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const growth = evaluateForestGrowth(cycleMinutes, cycle, wateringCount);
+  const availableDrops = computeAvailableWaterDrops(cycleMinutes, wateringCount);
+  const canWater =
+    availableDrops > 0 && wateringCount < MAX_WATERING_COUNT && !isWatering;
+
+  // Trigger a gentle growth pop whenever stage climbs up
+  const prevStageIdxRef = useRef(growth.stageIndex);
+  useEffect(() => {
+    if (growth.stageIndex > prevStageIdxRef.current) {
+      setGrowthPulseKey((k) => k + 1);
+    }
+    prevStageIdxRef.current = growth.stageIndex;
+  }, [growth.stageIndex]);
+
+  useEffect(() => {
+    return () => {
+      if (waterTimerRef.current) {
+        clearTimeout(waterTimerRef.current);
+      }
+    };
+  }, []);
+
+  function handleWaterClick() {
+    if (!canWater) return;
+    setIsWatering(true);
+    setGrowthPulseKey((k) => k + 1);
+    onWaterTree();
+    if (waterTimerRef.current) {
+      clearTimeout(waterTimerRef.current);
+    }
+    waterTimerRef.current = setTimeout(() => {
+      setIsWatering(false);
+    }, 1050);
+  }
 
   return (
-    <div className="dn-card flex flex-col justify-between p-5">
+    <div className="dn-card flex flex-col justify-between gap-4 p-5">
+      {/* Top Row: Cycle Switcher (Day / Week / Month) & 2D / 3D Toggle */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div
+          role="tablist"
+          aria-label="Chu kỳ nuôi cây"
+          className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-muted)] p-0.5 text-[11px]"
+        >
+          {GROWTH_CYCLES.map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              role="tab"
+              aria-selected={cycle === opt.id}
+              onClick={() => onChangeCycle(opt.id)}
+              className={`rounded-lg px-2.5 py-1 font-semibold transition ${
+                cycle === opt.id
+                  ? "bg-[var(--bg-surface)] text-[var(--accent-primary)] shadow-xs"
+                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+
+        <div
+          role="group"
+          aria-label="Chế độ hiển thị cây 2D hoặc 3D"
+          className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-muted)] p-0.5 text-[11px]"
+        >
+          <button
+            type="button"
+            onClick={() => onChangeRenderMode("2d")}
+            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 font-semibold transition ${
+              renderMode === "2d"
+                ? "bg-[var(--bg-surface)] text-[var(--accent-primary)] shadow-xs"
+                : "text-[var(--text-secondary)]"
+            }`}
+          >
+            <Layers className="h-3 w-3" />
+            2D
+          </button>
+          <button
+            type="button"
+            onClick={() => onChangeRenderMode("3d")}
+            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 font-semibold transition ${
+              renderMode === "3d"
+                ? "bg-[var(--bg-surface)] text-[var(--accent-primary)] shadow-xs"
+                : "text-[var(--text-secondary)]"
+            }`}
+          >
+            <Box className="h-3 w-3" />
+            3D
+          </button>
+        </div>
+      </div>
+
+      {/* Stage Heading + Minutes Badge */}
       <div className="flex items-start justify-between gap-2">
         <div>
-          <p className="text-xs font-semibold text-[var(--text-secondary)] uppercase">
-            Khu rừng hôm nay
+          <p className="text-[11px] font-semibold text-[var(--text-secondary)] uppercase">
+            {species.name} ·{" "}
+            {GROWTH_CYCLES.find((c) => c.id === cycle)?.label}
           </p>
           <h2 className="mt-0.5 text-lg font-bold text-[var(--text-primary)]">
-            {stageInfo.name}
+            {growth.stageName}
           </h2>
         </div>
         <span className="rounded-full bg-[var(--accent-soft)] px-3 py-1 text-xs font-bold text-[var(--accent-primary)] tabular-nums">
-          {formatFocusMinutesLabel(todayTotalMinutes)}
+          {formatFocusMinutesLabel(cycleMinutes)}
         </span>
       </div>
 
-      {/* Botanical Illustration */}
-      <div className="my-4 flex flex-col items-center justify-center rounded-2xl bg-[var(--bg-muted)]/55 py-5">
-        {aestheticMode === "hand-drawn" ? (
-          <HandDrawnStageSvg stage={stage} />
-        ) : (
-          <div className="flex h-24 w-24 items-center justify-center rounded-full bg-[var(--accent-soft)]">
-            <BasicStageIcon stage={stage} />
-          </div>
-        )}
-        <p className="mt-2 max-w-xs text-center text-xs text-[var(--text-secondary)]">
-          {stageInfo.caption}
-        </p>
+      {/* Interactive 2D / 3D Tree Stage with Watering Effect */}
+      <div className="relative flex flex-col items-center justify-center rounded-2xl bg-[var(--bg-muted)]/55 px-3 py-4">
+        <TreeArtwork
+          stage={growth.stage}
+          species={species}
+          renderMode={renderMode}
+          isWatering={isWatering}
+          growthPulseKey={growthPulseKey}
+        />
+
+        {/* Watering Action Bar */}
+        <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+          <button
+            type="button"
+            disabled={!canWater}
+            onClick={handleWaterClick}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-sky-500 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-sky-600 disabled:cursor-not-allowed disabled:opacity-45"
+          >
+            <Droplets className="h-3.5 w-3.5" />
+            {wateringCount >= MAX_WATERING_COUNT
+              ? "Đã tưới tối đa (-30%)"
+              : `Tưới nước (${availableDrops} giọt)`}
+          </button>
+
+          {growth.reductionPct > 0 && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-700">
+              <Sparkles className="h-3 w-3" />
+              Giảm {growth.reductionPct}% thời gian lớn
+            </span>
+          )}
+        </div>
       </div>
 
-      {/* Progress bar toward next stage */}
+      {/* Species Picker (5 Models: Apple, Sakura, Bamboo Pine, Citrus, Ginkgo) */}
+      <div className="space-y-1.5">
+        <p className="text-[11px] font-semibold text-[var(--text-secondary)]">
+          Chọn mẫu cây yêu thích:
+        </p>
+        <div className="flex flex-wrap gap-1.5">
+          {TREE_SPECIES.map((sp) => {
+            const active = sp.id === species.id;
+            return (
+              <button
+                key={sp.id}
+                type="button"
+                title={sp.tagline}
+                onClick={() => onChangeSpecies(sp.id)}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition ${
+                  active
+                    ? "border-[var(--accent-primary)] bg-[var(--accent-soft)] text-[var(--accent-primary)]"
+                    : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                <span
+                  className="h-2.5 w-2.5 rounded-full"
+                  style={{ backgroundColor: sp.swatchColor }}
+                />
+                {sp.name}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Progress Bar & Effective Shortened 5-Stage Milestones */}
       <div className="space-y-2">
         <div className="flex items-center justify-between text-xs">
           <span className="font-medium text-[var(--text-secondary)]">
-            {progress.nextStageName
-              ? `Tiến tới ${progress.nextStageName}`
-              : "Đã đạt giai đoạn cao nhất"}
+            {growth.nextStageName
+              ? `Tiến tới ${growth.nextStageName}`
+              : "Đã đạt giai đoạn tối đa!"}
           </span>
           <span className="font-bold text-[var(--accent-primary)] tabular-nums">
-            {progress.remainingToNext !== null
-              ? `Còn ${progress.remainingToNext} phút`
+            {growth.remainingMinutes !== null
+              ? `Còn ${formatFocusMinutesLabel(growth.remainingMinutes)}`
               : "100%"}
           </span>
         </div>
         <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-muted)]">
           <div
-            className="h-full rounded-full bg-[var(--accent-primary)] transition-all duration-300"
-            style={{ width: `${progress.pct}%` }}
+            className="h-full rounded-full bg-[var(--accent-primary)] transition-all duration-500"
+            style={{ width: `${growth.progressPct}%` }}
           />
         </div>
 
-        {/* 5-Stage Milestones */}
-        <div className="grid grid-cols-5 gap-1 pt-2 text-center">
-          {FOREST_STAGES.map((item, idx) => {
-            const reached = idx <= currentIdx;
+        <div className="grid grid-cols-5 gap-1 pt-1 text-center">
+          {STAGE_ORDER.map((st, idx) => {
+            const reached = idx <= growth.stageIndex;
+            const thresholdMins = growth.effectiveThresholds[idx] ?? 0;
             return (
               <div
-                key={item.stage}
+                key={st}
                 className={`rounded-lg px-1 py-1.5 text-[10px] ${
-                  idx === currentIdx
+                  idx === growth.stageIndex
                     ? "bg-[var(--accent-soft)] font-bold text-[var(--accent-primary)]"
                     : reached
                       ? "bg-[var(--bg-muted)] font-medium text-[var(--text-primary)]"
@@ -265,8 +259,10 @@ export function ForestDisplay({
                 <div className="flex justify-center">
                   <TreePine className="mb-0.5 h-3 w-3" />
                 </div>
-                <div className="truncate">{item.name}</div>
-                <div className="text-[9px] opacity-80">{item.rangeLabel}</div>
+                <div className="truncate">{STAGE_NAMES[st]}</div>
+                <div className="text-[9px] tabular-nums opacity-80">
+                  {idx === 0 ? "0p" : `≥${thresholdMins}p`}
+                </div>
               </div>
             );
           })}

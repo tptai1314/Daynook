@@ -286,6 +286,93 @@ textarea:focus-visible,
   outline-offset: 2px;
 }
 
+/* ============================================================================
+ * Forest Gamification Animations (watering droplets, ripple, gentle sway & grow pop)
+ * ============================================================================ */
+@keyframes dn-drop-fall {
+  0% {
+    transform: translateY(-10px) scaleY(0.8);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  85% {
+    transform: translateY(115px) scaleY(1.25);
+    opacity: 0.95;
+  }
+  100% {
+    transform: translateY(130px) scale(0.5);
+    opacity: 0;
+  }
+}
+
+@keyframes dn-water-ripple {
+  0% {
+    transform: translateX(-50%) scale(0.45);
+    opacity: 0.95;
+  }
+  100% {
+    transform: translateX(-50%) scale(1.45);
+    opacity: 0;
+  }
+}
+
+@keyframes dn-tree-grow-pop {
+  0% {
+    transform: scale(0.92);
+  }
+  50% {
+    transform: scale(1.09);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes dn-tree-sway {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(1.4deg);
+  }
+}
+
+@keyframes dn-petal-drift {
+  0%,
+  100% {
+    transform: translateY(0px);
+    opacity: 0.9;
+  }
+  50% {
+    transform: translateY(6px);
+    opacity: 0.55;
+  }
+}
+
+.dn-water-drop {
+  animation: dn-drop-fall 0.85s ease-in forwards;
+}
+
+.dn-water-ripple {
+  animation: dn-water-ripple 0.95s ease-out forwards;
+}
+
+.dn-tree-grow-pop {
+  animation: dn-tree-grow-pop 0.55s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.dn-tree-sway {
+  transform-origin: 110px 148px;
+  animation: dn-tree-sway 5.2s ease-in-out infinite;
+}
+
+.dn-petal-drift {
+  animation: dn-petal-drift 3.2s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

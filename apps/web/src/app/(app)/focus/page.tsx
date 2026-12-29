@@ -34,14 +34,24 @@ import {
   MIN_CREDITED_SECONDS,
   POMODORO_PRESETS,
 } from "@/domain/focus";
+import {
+  getCycleStorageKey,
+  getTreeSpecies,
+  MAX_WATERING_COUNT,
+  type GrowthCycle,
+  type TreeRenderMode,
+  type TreeSpeciesId,
+} from "@/domain/forest";
 import { getLocalDateIso } from "@/domain/task";
 import { ForestDisplay } from "@/presentation/focus/ForestDisplay";
+import { ForestHistoryGarden } from "@/presentation/focus/ForestHistoryGarden";
 import {
   ErrorStateCard,
   TodaySkeleton,
 } from "@/presentation/shared/FeedbackStates";
 import {
   apiClient,
+  type FocusChartPoint,
   type FocusStatsRange,
   type FocusStatsResponse,
   type GoalDetail,
@@ -58,16 +68,74 @@ const RANGE_OPTIONS: { value: FocusStatsRange; label: string }[] = [
   { value: "12m", label: "12 tháng" },
 ];
 
+const FOREST_PREFS_KEY = "daynook.forest.prefs.v1";
+
+interface ForestLocalPrefs {
+  cycle: GrowthCycle;
+  speciesId: TreeSpeciesId;
+  renderMode: TreeRenderMode;
+  wateringsByCycle: Record<string, number>;
+}
+
+const DEFAULT_FOREST_PREFS: ForestLocalPrefs = {
+  cycle: "day",
+  speciesId: "apple",
+  renderMode: "2d",
+  wateringsByCycle: {},
+};
+
 export default function FocusPage() {
   const pomodoro = usePomodoro();
   const todayIso = getLocalDateIso();
 
   const [range, setRange] = useState<FocusStatsRange>("7d");
   const [stats, setStats] = useState<FocusStatsResponse | null>(null);
+  const [historyDays30, setHistoryDays30] = useState<FocusChartPoint[]>([]);
   const [todayTasks, setTodayTasks] = useState<Task[]>([]);
   const [activeGoals, setActiveGoals] = useState<GoalDetail[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const [forestPrefs, setForestPrefs] = useState<ForestLocalPrefs>(
+    DEFAULT_FOREST_PREFS
+  );
+
+  // Hydrate persisted forest choices (cycle, species, 2D/3D, waterings)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const raw = window.localStorage.getItem(FOREST_PREFS_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as Partial<ForestLocalPrefs>;
+      setForestPrefs({
+        cycle:
+          parsed.cycle === "week" || parsed.cycle === "month"
+            ? parsed.cycle
+            : "day",
+        speciesId: parsed.speciesId ?? "apple",
+        renderMode: parsed.renderMode === "3d" ? "3d" : "2d",
+        wateringsByCycle: parsed.wateringsByCycle ?? {},
+      });
+    } catch {
+      // ignore invalid storage
+    }
+  }, []);
+
+  function updateForestPrefs(
+    updater: (prev: ForestLocalPrefs) => ForestLocalPrefs
+  ) {
+    setForestPrefs((prev) => {
+      const next = updater(prev);
+      if (typeof window !== "undefined") {
+        try {
+          window.localStorage.setItem(FOREST_PREFS_KEY, JSON.stringify(next));
+        } catch {
+          // ignore storage error
+        }
+      }
+      return next;
+    });
+  }
 
   const loadFocusData = useCallback(
     async (selectedRange: FocusStatsRange) => {
@@ -78,12 +146,18 @@ export default function FocusPage() {
           ? Intl.DateTimeFormat().resolvedOptions().timeZone
           : undefined;
       try {
-        const [statsRes, todayRes, goalsRes] = await Promise.all([
+        const [statsRes, stats30Res, todayRes, goalsRes] = await Promise.all([
           apiClient.focus.getStats(selectedRange, todayIso, tz),
+          selectedRange === "30d"
+            ? Promise.resolve(null)
+            : apiClient.focus.getStats("30d", todayIso, tz),
           apiClient.today.getView(todayIso),
           apiClient.goals.listGoals(todayIso),
         ]);
         setStats(statsRes);
+        setHistoryDays30(
+          (stats30Res ?? statsRes).chart_series.slice(-30)
+        );
         setTodayTasks(todayRes.tasks.filter((t) => !t.is_completed));
         setActiveGoals(goalsRes.filter((g) => g.status === "active"));
       } catch (err) {
@@ -142,6 +216,39 @@ export default function FocusPage() {
           )
         )
       : 0;
+
+  const selectedSpecies = getTreeSpecies(forestPrefs.speciesId);
+  const todayMinutes =
+    stats?.today_total_minutes ??
+    pomodoro.lastRecordedResult?.today_total_minutes ??
+    0;
+  const weekMinutes = historyDays30
+    .slice(-7)
+    .reduce((sum, pt) => sum + pt.minutes, 0);
+  const monthMinutes = historyDays30.reduce((sum, pt) => sum + pt.minutes, 0);
+  const activeCycleMinutes =
+    forestPrefs.cycle === "day"
+      ? todayMinutes
+      : forestPrefs.cycle === "week"
+        ? Math.max(weekMinutes, todayMinutes)
+        : Math.max(monthMinutes, todayMinutes);
+
+  const activeCycleKey = getCycleStorageKey(forestPrefs.cycle, todayIso);
+  const activeWateringCount = forestPrefs.wateringsByCycle[activeCycleKey] ?? 0;
+
+  function handleWaterTree() {
+    updateForestPrefs((prev) => {
+      const current = prev.wateringsByCycle[activeCycleKey] ?? 0;
+      if (current >= MAX_WATERING_COUNT) return prev;
+      return {
+        ...prev,
+        wateringsByCycle: {
+          ...prev.wateringsByCycle,
+          [activeCycleKey]: current + 1,
+        },
+      };
+    });
+  }
 
   return (
     <div className="space-y-6">
@@ -431,22 +538,35 @@ export default function FocusPage() {
           </div>
         </section>
 
-        {/* Daily 5-Stage Forest Card */}
+        {/* Interactive 2D/3D Forest Card (Day / Week / Month + Watering + 5 Species) */}
         <div className="lg:col-span-5">
           <ForestDisplay
-            todayTotalMinutes={
-              stats?.today_total_minutes ??
-              pomodoro.lastRecordedResult?.today_total_minutes ??
-              0
+            cycle={forestPrefs.cycle}
+            onChangeCycle={(cycle) =>
+              updateForestPrefs((prev) => ({ ...prev, cycle }))
             }
-            stage={
-              stats?.daily_forest_stage ??
-              pomodoro.lastRecordedResult?.daily_forest_stage ??
-              "seed"
+            cycleMinutes={activeCycleMinutes}
+            species={selectedSpecies}
+            onChangeSpecies={(speciesId) =>
+              updateForestPrefs((prev) => ({ ...prev, speciesId }))
             }
+            renderMode={forestPrefs.renderMode}
+            onChangeRenderMode={(renderMode) =>
+              updateForestPrefs((prev) => ({ ...prev, renderMode }))
+            }
+            wateringCount={activeWateringCount}
+            onWaterTree={handleWaterTree}
           />
         </div>
       </div>
+
+      {/* Historical Daily Garden */}
+      {!isLoading && !error && historyDays30.length > 0 && (
+        <ForestHistoryGarden
+          historyDays={historyDays30}
+          species={selectedSpecies}
+        />
+      )}
 
       {/* Stats Loading / Error / Analytics */}
       {isLoading && <TodaySkeleton />}
